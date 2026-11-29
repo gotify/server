@@ -1,6 +1,9 @@
 name: build
 on: [push, pull_request]
 
+permissions:
+  contents: write
+
 jobs:
   gotify:
     runs-on: ubuntu-latest
