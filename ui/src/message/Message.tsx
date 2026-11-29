@@ -11,6 +11,7 @@ import {Markdown} from '../common/Markdown';
 import * as config from '../config';
 import {IMessageExtras} from '../types';
 import {contentType, RenderMode} from './extras';
+import {MessageActions} from './MessageActions';
 import {TimeAgoFormatter} from '../common/TimeAgoFormatter';
 
 const PREVIEW_LENGTH = 500;
@@ -212,6 +213,7 @@ const Message = ({
                         {expanded ? 'Read Less' : 'Read More'}
                     </Button>
                 )}
+                <MessageActions extras={extras} />
             </Container>
         </div>
     );
