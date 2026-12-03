@@ -58,21 +58,29 @@ LABEL org.opencontainers.image.documentation=https://gotify.net/
 LABEL org.opencontainers.image.source=https://github.com/gotify/server
 
 # Build-time configurables
-ARG GOTIFY_SERVER_EXPOSE=80
+ARG GOTIFY_SERVER_EXPOSE=8080
 ENV GOTIFY_SERVER_PORT=$GOTIFY_SERVER_EXPOSE
+ENV GOTIFY_USER=""
+ENV GOTIFY_GROUP=""
 
 WORKDIR /app
 
 RUN export DEBIAN_FRONTEND=noninteractive && apt-get update && apt-get install -yq --no-install-recommends \
     tzdata \
     curl \
-    ca-certificates && \
+    ca-certificates \
+    gosu && \
     rm -rf /var/lib/apt/lists/*
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s CMD curl --fail http://localhost:$GOTIFY_SERVER_PORT/health || exit 1
 EXPOSE $GOTIFY_SERVER_EXPOSE
 
 COPY --from=builder /target /
+COPY docker/entrypoint.sh /app/entrypoint.sh
 
-ENTRYPOINT ["./gotify-app"]
+RUN chmod +x /app/entrypoint.sh && \
+    mkdir -p /app/data && \
+    chmod 0750 /app/data
+
+ENTRYPOINT ["./entrypoint.sh"]
 CMD ["serve"]
