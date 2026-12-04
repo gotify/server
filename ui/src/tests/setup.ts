@@ -22,7 +22,7 @@ export interface OIDCOptions {
 }
 
 const windowsPrefix = process.platform === 'win32' ? '.exe' : '';
-const appDotGo = path.join(__dirname, '..', '..', '..', 'app.go');
+const serverDir = path.join(__dirname, '..', '..', '..');
 const testBuildPath = path.join(__dirname, 'build');
 
 export const newPluginDir = async (plugins: string[]): Promise<string> => {
@@ -147,7 +147,7 @@ const buildGoExecutable = (filename: string): Promise<void> => {
     } else {
         process.stdout.write(`### Building Gotify ${filename}\n`);
         return new Promise((resolve) =>
-            exec(`go build -ldflags="-X main.Mode=prod" -o ${filename} ${appDotGo}`, () =>
+            exec(`go build -ldflags="-X main.Mode=prod" -o ${filename} ${serverDir}`, () =>
                 resolve()
             )
         );
