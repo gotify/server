@@ -62,6 +62,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, b)
 		}
 		return 0
+	case "user":
+		return runUser(fs.Args()[1:], stdout, stderr)
 	case "migrate-config":
 		content, err := migrate.Config(fs.Arg(1))
 		if err != nil {
@@ -82,16 +84,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 func serve(vInfo *model.VersionInfo) int {
 	mode.Set(Mode)
 
-	conf, futureLogs := config.Get()
-	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: time.RFC3339, NoColor: noColor(conf.NoColor)}).Level(zerolog.Level(conf.LogLevel))
+	conf, ok := loadConfig(os.Stdout)
 	log.Info().Str("version", vInfo.Version).Str("build_date", BuildDate).Msg("Gotify")
-
-	exit := false
-	for _, futureLog := range futureLogs {
-		log.WithLevel(futureLog.Level).Msg(futureLog.Msg)
-		exit = exit || futureLog.Level == zerolog.FatalLevel || futureLog.Level == zerolog.PanicLevel
-	}
-	if exit {
+	if !ok {
 		return 1
 	}
 
@@ -123,6 +118,18 @@ func serve(vInfo *model.VersionInfo) int {
 	return 0
 }
 
+func loadConfig(out io.Writer) (*config.Configuration, bool) {
+	conf, futureLogs := config.Get()
+	log.Logger = log.Output(zerolog.ConsoleWriter{Out: out, TimeFormat: time.RFC3339, NoColor: noColor(conf.NoColor)}).Level(zerolog.Level(conf.LogLevel))
+
+	ok := true
+	for _, futureLog := range futureLogs {
+		log.WithLevel(futureLog.Level).Msg(futureLog.Msg)
+		ok = ok && futureLog.Level != zerolog.FatalLevel && futureLog.Level != zerolog.PanicLevel
+	}
+	return conf, ok
+}
+
 func printUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage: gotify [flags] <command> [arguments]
 
@@ -130,6 +137,8 @@ Commands:
   serve                       Start the Gotify server.
   migrate-config <file.yml>   Convert an old YAML config file to the new env
                               format and print it to stdout.
+  user <command>              Manage users, e.g. to recover a lost admin
+                              account. See "gotify user help".
   version                     Show version information
 `)
 }
