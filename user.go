@@ -12,8 +12,6 @@ import (
 	"github.com/gotify/server/v3/config"
 	"github.com/gotify/server/v3/database"
 	"github.com/gotify/server/v3/model"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 	"golang.org/x/term"
 )
 
@@ -148,15 +146,8 @@ func setUserAdmin(name string, admin bool, stdout, stderr io.Writer) error {
 
 // openUserDB loads the server configuration and opens the configured database.
 func openUserDB(stderr io.Writer) (*database.GormDatabase, *config.Configuration, error) {
-	conf, futureLogs := config.Get()
-	log.Logger = log.Output(zerolog.ConsoleWriter{Out: stderr, TimeFormat: time.RFC3339, NoColor: noColor(conf.NoColor)}).Level(zerolog.Level(conf.LogLevel))
-
-	exit := false
-	for _, futureLog := range futureLogs {
-		log.WithLevel(futureLog.Level).Msg(futureLog.Msg)
-		exit = exit || futureLog.Level == zerolog.FatalLevel || futureLog.Level == zerolog.PanicLevel
-	}
-	if exit {
+	conf, ok := loadConfig(stderr)
+	if !ok {
 		return nil, nil, errors.New("invalid configuration")
 	}
 
