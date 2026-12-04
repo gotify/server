@@ -44,68 +44,23 @@ func runUser(args []string, stdout, stderr io.Writer) int {
 			printUserUsage(stderr)
 			return 2
 		}
-		return withUserDB(stderr, func(db *database.GormDatabase, conf *config.Configuration) error {
-			name := fs.Arg(0)
-			existing, err := db.GetUserByName(name)
-			if err != nil {
-				return err
-			}
-			if existing != nil {
-				return fmt.Errorf("user %q already exists", name)
-			}
-			pass, err := getNewPassword(fs.Arg(1), stderr, conf.PassStrength)
-			if err != nil {
-				return err
-			}
-			if err := db.CreateUser(&model.User{Name: name, Pass: pass, Admin: *admin}); err != nil {
-				return err
-			}
-			fmt.Fprintf(stdout, "Created user %q (admin: %t)\n", name, *admin)
-			return nil
-		})
+		return userExitCode(stderr, createUser(fs.Arg(0), fs.Arg(1), *admin, stdout, stderr))
 	case "set-password":
 		if len(args) < 2 || len(args) > 3 {
 			printUserUsage(stderr)
 			return 2
 		}
-		return withUserDB(stderr, func(db *database.GormDatabase, conf *config.Configuration) error {
-			user, err := getExistingUser(db, args[1])
-			if err != nil {
-				return err
-			}
-			pwArg := ""
-			if len(args) == 3 {
-				pwArg = args[2]
-			}
-			pass, err := getNewPassword(pwArg, stderr, conf.PassStrength)
-			if err != nil {
-				return err
-			}
-			user.Pass = pass
-			if err := db.UpdateUser(user); err != nil {
-				return err
-			}
-			fmt.Fprintf(stdout, "Updated password of user %q\n", user.Name)
-			return nil
-		})
+		pwArg := ""
+		if len(args) == 3 {
+			pwArg = args[2]
+		}
+		return userExitCode(stderr, setUserPassword(args[1], pwArg, stdout, stderr))
 	case "set-admin":
 		if len(args) != 3 || (args[2] != "true" && args[2] != "false") {
 			printUserUsage(stderr)
 			return 2
 		}
-		admin := args[2] == "true"
-		return withUserDB(stderr, func(db *database.GormDatabase, conf *config.Configuration) error {
-			user, err := getExistingUser(db, args[1])
-			if err != nil {
-				return err
-			}
-			user.Admin = admin
-			if err := db.UpdateUser(user); err != nil {
-				return err
-			}
-			fmt.Fprintf(stdout, "Set admin of user %q to %t\n", user.Name, admin)
-			return nil
-		})
+		return userExitCode(stderr, setUserAdmin(args[1], args[2] == "true", stdout, stderr))
 	case "help", "-h", "-help", "--help":
 		printUserUsage(stdout)
 		return 0
@@ -116,9 +71,83 @@ func runUser(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-// withUserDB loads the server configuration and opens the configured database.
-// Unlike serve, it never creates the default user, so the command only does what was asked.
-func withUserDB(stderr io.Writer, f func(db *database.GormDatabase, conf *config.Configuration) error) int {
+func userExitCode(stderr io.Writer, err error) int {
+	if err != nil {
+		fmt.Fprintln(stderr, "Error:", err)
+		return 1
+	}
+	return 0
+}
+
+func createUser(name, pw string, admin bool, stdout, stderr io.Writer) error {
+	db, conf, err := openUserDB(stderr)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	existing, err := db.GetUserByName(name)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
+		return fmt.Errorf("user %q already exists", name)
+	}
+	pass, err := getNewPassword(pw, stderr, conf.PassStrength)
+	if err != nil {
+		return err
+	}
+	if err := db.CreateUser(&model.User{Name: name, Pass: pass, Admin: admin}); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Created user %q (admin: %t)\n", name, admin)
+	return nil
+}
+
+func setUserPassword(name, pw string, stdout, stderr io.Writer) error {
+	db, conf, err := openUserDB(stderr)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	user, err := getExistingUser(db, name)
+	if err != nil {
+		return err
+	}
+	pass, err := getNewPassword(pw, stderr, conf.PassStrength)
+	if err != nil {
+		return err
+	}
+	user.Pass = pass
+	if err := db.UpdateUser(user); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Updated password of user %q\n", user.Name)
+	return nil
+}
+
+func setUserAdmin(name string, admin bool, stdout, stderr io.Writer) error {
+	db, _, err := openUserDB(stderr)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	user, err := getExistingUser(db, name)
+	if err != nil {
+		return err
+	}
+	user.Admin = admin
+	if err := db.UpdateUser(user); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Set admin of user %q to %t\n", user.Name, admin)
+	return nil
+}
+
+// openUserDB loads the server configuration and opens the configured database.
+func openUserDB(stderr io.Writer) (*database.GormDatabase, *config.Configuration, error) {
 	conf, futureLogs := config.Get()
 	log.Logger = log.Output(zerolog.ConsoleWriter{Out: stderr, TimeFormat: time.RFC3339, NoColor: noColor(conf.NoColor)}).Level(zerolog.Level(conf.LogLevel))
 
@@ -128,21 +157,14 @@ func withUserDB(stderr io.Writer, f func(db *database.GormDatabase, conf *config
 		exit = exit || futureLog.Level == zerolog.FatalLevel || futureLog.Level == zerolog.PanicLevel
 	}
 	if exit {
-		return 1
+		return nil, nil, errors.New("invalid configuration")
 	}
 
 	db, err := database.New(conf.Database.Dialect, conf.Database.Connection, conf.DefaultUser.Name, conf.DefaultUser.Pass, conf.PassStrength, false, time.Now)
 	if err != nil {
-		fmt.Fprintln(stderr, "Cannot initialize database:", err)
-		return 1
+		return nil, nil, fmt.Errorf("cannot initialize database: %w", err)
 	}
-	defer db.Close()
-
-	if err := f(db, conf); err != nil {
-		fmt.Fprintln(stderr, "Error:", err)
-		return 1
-	}
-	return 0
+	return db, conf, nil
 }
 
 func getExistingUser(db *database.GormDatabase, name string) (*model.User, error) {

@@ -75,9 +75,17 @@ func TestRunUser(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			code := run(c.args, &stdout, &stderr)
 			assert.Equal(t, c.wantCode, code)
-			assert.Contains(t, stdout.String(), c.stdout)
-			assert.Contains(t, stderr.String(), c.stderr)
+			assertOutput(t, c.stdout, stdout.String())
+			assertOutput(t, c.stderr, stderr.String())
 		})
+	}
+}
+
+func assertOutput(t *testing.T, want, got string) {
+	if want == "" {
+		assert.Empty(t, got)
+	} else {
+		assert.Contains(t, got, want)
 	}
 }
 
