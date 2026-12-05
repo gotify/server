@@ -86,6 +86,23 @@ const useStyles = makeStyles()((theme: Theme) => ({
                 theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)',
             padding: theme.spacing(1),
         },
+        '& code': {
+            padding: '0.1em 0.25em',
+            borderRadius: '0.25em',
+            backgroundColor:
+                theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)',
+            fontSize: '0.9em',
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-word',
+        },
+        '& pre code': {
+            padding: 0,
+            borderRadius: 0,
+            backgroundColor: 'transparent',
+            fontSize: 'inherit',
+            whiteSpace: 'pre',
+            wordBreak: 'normal',
+        },
         '& img': {
             maxWidth: '100%',
         },
