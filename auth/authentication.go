@@ -86,6 +86,7 @@ func (a *Auth) RequireApplicationToken(ctx *gin.Context) {
 	state, err := a.handleUser()(ctx)
 	if err != nil {
 		ctx.AbortWithError(500, err)
+		return
 	}
 	if state != authStateSkip {
 		// Return to the user that it's valid authentication, but we don't allow user auth for application endpoints.
