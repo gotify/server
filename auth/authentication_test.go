@@ -1,14 +1,18 @@
 package auth
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gotify/server/v3/auth/password"
+	gerror "github.com/gotify/server/v3/error"
 	"github.com/gotify/server/v3/mode"
 	"github.com/gotify/server/v3/model"
 	"github.com/gotify/server/v3/test/testdb"
@@ -478,4 +482,82 @@ func (s *AuthenticationSuite) TestOptionalClientCookie() {
 
 	// cross-origin is rejected even without a cookie
 	s.assertCsrfRequest(map[string]string{"Sec-Fetch-Site": "cross-site"}, "", s.auth.OptionalClientCookie, 403)
+}
+
+type failingUserDB struct {
+	Database
+	err error
+}
+
+func (db *failingUserDB) GetUserByName(name string) (*model.User, error) {
+	return nil, db.err
+}
+
+func (s *AuthenticationSuite) TestRequireApplicationTokenDBError() {
+	a := &Auth{
+		DB:               &failingUserDB{Database: s.DB, err: errors.New("db failure")},
+		LocalAuthEnabled: true,
+		CrossOrigin:      http.NewCrossOriginProtection(),
+	}
+
+	r := gin.New()
+	r.Use(gerror.Handler())
+	r.GET("/test", a.RequireApplicationToken, func(ctx *gin.Context) {
+		ctx.Status(200)
+	})
+
+	recorder := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/test", nil)
+	req.Header.Set("Authorization", "Basic YWRtaW46cHc=")
+	r.ServeHTTP(recorder, req)
+
+	assert.Equal(s.T(), 500, recorder.Code)
+	var errResp model.Error
+	err := json.Unmarshal(recorder.Body.Bytes(), &errResp)
+	require.NoError(s.T(), err, "response body should be a single valid JSON object: %s", recorder.Body.String())
+	assert.Equal(s.T(), 500, errResp.ErrorCode)
+}
+
+func (s *AuthenticationSuite) TestEnhancedTokenInvalidSignatureReturns401() {
+	tok := NewEnhancedToken("c")
+	signed, err := tok.Sign(timeNow().Unix())
+	require.NoError(s.T(), err)
+	signedStr := signed.String()
+
+	lastDot := strings.LastIndex(signedStr, ".")
+	var mutated string
+	if signedStr[lastDot+1] != 'A' {
+		mutated = signedStr[:lastDot+1] + "A" + signedStr[lastDot+2:]
+	} else {
+		mutated = signedStr[:lastDot+1] + "B" + signedStr[lastDot+2:]
+	}
+
+	_, parseErr := ParseEnhancedToken(mutated)
+	assert.ErrorIs(s.T(), parseErr, errInvalidToken)
+	assert.NotErrorIs(s.T(), parseErr, errCannotParseToken)
+
+	_, malformedErr := ParseEnhancedToken(enhancedTokenPrefix + "garbage")
+	assert.ErrorIs(s.T(), malformedErr, errCannotParseToken)
+	assert.NotErrorIs(s.T(), malformedErr, errInvalidToken)
+
+	s.assertHeaderRequest("X-Gotify-Key", mutated, s.auth.RequireClient, 401)
+	s.assertHeaderRequest("X-Gotify-Key", mutated, s.auth.RequireApplicationToken, 401)
+
+	// The application-token path must reject a bad signature as well, so
+	// repeat the check with an application-prefixed token.
+	appSigned, err := NewEnhancedToken("a").Sign(timeNow().Unix())
+	require.NoError(s.T(), err)
+	appSignedStr := appSigned.String()
+	appLastDot := strings.LastIndex(appSignedStr, ".")
+	var appMutated string
+	if appSignedStr[appLastDot+1] != 'A' {
+		appMutated = appSignedStr[:appLastDot+1] + "A" + appSignedStr[appLastDot+2:]
+	} else {
+		appMutated = appSignedStr[:appLastDot+1] + "B" + appSignedStr[appLastDot+2:]
+	}
+	_, appParseErr := ParseEnhancedToken(appMutated)
+	assert.ErrorIs(s.T(), appParseErr, errInvalidToken)
+	s.assertHeaderRequest("X-Gotify-Key", appMutated, s.auth.RequireApplicationToken, 401)
+	ctx := s.assertCookieRequest(mutated, s.auth.OptionalClientCookie, 200)
+	assert.Nil(s.T(), GetClient(ctx))
 }
