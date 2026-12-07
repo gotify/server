@@ -478,3 +478,16 @@ func (s *UserSuite) noLogin() {
 func externalOf(user *model.User) *model.UserExternal {
 	return &model.UserExternal{Name: user.Name, Admin: user.Admin, ID: user.ID, CreatedAt: user.CreatedAt}
 }
+
+func (s *UserSuite) Test_UpdateUserByID_NullJSON_Expect400() {
+	s.db.CreateUser(&model.User{ID: 2, Name: "nico", Admin: true})
+
+	s.ctx.Params = gin.Params{{Key: "id", Value: "2"}}
+	s.ctx.Request = httptest.NewRequest("POST", "/user/2", strings.NewReader(`null`))
+	s.ctx.Request.Header.Set("Content-Type", "application/json")
+
+	assert.NotPanics(s.T(), func() {
+		s.a.UpdateUserByID(s.ctx)
+	})
+	assert.Equal(s.T(), 400, s.recorder.Code)
+}
