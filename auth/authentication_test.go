@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -499,4 +500,16 @@ func (s *AuthenticationSuite) TestRequireApplicationTokenDBError() {
 
 	assert.Equal(s.T(), 500, recorder.Code)
 	assert.Len(s.T(), ctx.Errors, 1)
+}
+
+func (s *AuthenticationSuite) TestEnhancedTokenInvalidSignature() {
+	signed, err := NewEnhancedToken("c").Sign(timeNow().Unix())
+	require.NoError(s.T(), err)
+	token := signed.String()
+	token = token[:strings.LastIndex(token, ".")+1] + strings.Repeat("A", 86)
+
+	s.assertHeaderRequest(headerName, token, s.auth.RequireClient, 401)
+	s.assertHeaderRequest(headerName, token, s.auth.RequireApplicationToken, 401)
+	ctx := s.assertCookieRequest(token, s.auth.OptionalClientCookie, 200)
+	assert.Nil(s.T(), GetClient(ctx))
 }
