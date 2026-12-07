@@ -82,13 +82,21 @@ func (a *API) NotifyDeletedClient(userID uint, token string) {
 // Notify notifies the clients with the given userID that a new messages was created.
 func (a *API) Notify(userID uint, msg *model.MessageExternal) {
 	a.lock.RLock()
-	defer a.lock.RUnlock()
-	if clients, ok := a.clients[userID]; ok {
-		for _, c := range clients {
-			select {
-			case c.write <- msg:
-			case <-c.closed:
-			}
+	var clients []*client
+	if cs := a.clients[userID]; len(cs) > 0 {
+		clients = make([]*client, len(cs))
+		copy(clients, cs)
+	}
+	a.lock.RUnlock()
+	for _, c := range clients {
+		select {
+		case <-c.closed:
+			continue
+		default:
+		}
+		select {
+		case c.write <- msg:
+		case <-c.closed:
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -27,7 +28,7 @@ type client struct {
 	closed  chan struct{}
 	userID  uint
 	token   string
-	once    once
+	once    sync.Once
 }
 
 func newClient(conn *websocket.Conn, userID uint, token string, onClose func(*client)) *client {
@@ -51,11 +52,21 @@ func (c *client) Close() {
 
 // NotifyClose closes the connection and notifies that the connection was closed.
 func (c *client) NotifyClose() {
+	// onClose (API.remove) acquires the API lock, while API methods such as
+	// NotifyDeletedUser hold the API lock and call Close, which acquires the
+	// once mutex. Running onClose inside once.Do would therefore deadlock
+	// (AB-BA), so it is invoked after Do returns. Concurrent NotifyClose
+	// callers wait for the connection and channel closure, but not for
+	// onClose; onClose itself runs at most once.
+	shouldNotify := false
 	c.once.Do(func() {
 		c.conn.Close()
 		close(c.closed)
-		c.onClose(c)
+		shouldNotify = true
 	})
+	if shouldNotify {
+		c.onClose(c)
+	}
 }
 
 // startWriteHandler starts listening on the client connection. As we do not need anything from the client,
