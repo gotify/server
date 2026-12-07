@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -130,6 +131,28 @@ func (s *OIDCSuite) Test_LoginHandler_AuthURL() {
 			assert.Equal(s.T(), "openid", query.Get("scope"))
 		})
 	}
+}
+
+func (s *OIDCSuite) Test_RequireProvider_RetriesDiscovery() {
+	issuer := newDiscoveryServer(s.T())
+	reachable := false
+	s.a.newProvider = func() (rp.RelyingParty, error) {
+		if !reachable {
+			return nil, errors.New("connection refused")
+		}
+		return rp.NewRelyingPartyOIDC(context.Background(), issuer.URL, "client", "secret", "https://gotify.example/callback", []string{"openid"})
+	}
+
+	s.a.RequireProvider(s.ctx)
+	assert.Equal(s.T(), http.StatusServiceUnavailable, s.recorder.Code)
+	assert.Nil(s.T(), s.a.Provider)
+
+	reachable = true
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	s.a.RequireProvider(ctx)
+	assert.False(s.T(), ctx.IsAborted())
+	assert.NotNil(s.T(), s.a.Provider)
 }
 
 func (s *OIDCSuite) withElevateProvider() {

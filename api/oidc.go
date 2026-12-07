@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -60,22 +61,13 @@ func NewOIDC(conf *config.Configuration, db *database.GormDatabase, userChangeNo
 		rp.WithLogger(slog.New(zerolog.NewSlogHandler(log.Logger))),
 	}
 
-	provider, err := rp.NewRelyingPartyOIDC(
-		context.Background(),
-		conf.OIDC.Issuer,
-		conf.OIDC.ClientID,
-		conf.OIDC.ClientSecret,
-		conf.OIDC.RedirectURL,
-		conf.OIDC.Scopes,
-		opts...,
-	)
-	if err != nil {
-		log.Fatal().Err(err).Msg("failed to initialize OIDC provider")
-	}
-
-	return &OIDCAPI{
-		DB:                 db,
-		Provider:           provider,
+	a := &OIDCAPI{
+		DB: db,
+		newProvider: func() (rp.RelyingParty, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			return rp.NewRelyingPartyOIDC(ctx, conf.OIDC.Issuer, conf.OIDC.ClientID, conf.OIDC.ClientSecret, conf.OIDC.RedirectURL, conf.OIDC.Scopes, opts...)
+		},
 		UserChangeNotifier: userChangeNotifier,
 		UsernameClaim:      conf.OIDC.UsernameClaim,
 		GroupsClaim:        conf.OIDC.GroupsClaim,
@@ -88,6 +80,32 @@ func NewOIDC(conf *config.Configuration, db *database.GormDatabase, userChangeNo
 		Prompt:             conf.OIDC.Prompt,
 		IDPName:            conf.OIDC.IDPName,
 		pendingSessions:    decaymap.NewDecayMap[string, *pendingOIDCSession](time.Now(), pendingSessionMaxAge),
+	}
+	// Don't exit: message delivery doesn't depend on the provider. RequireProvider retries discovery on the next OIDC request.
+	if err := a.initProvider(); err != nil {
+		log.Error().Err(err).Msg("failed to initialize OIDC provider, OIDC login is unavailable until it is reachable")
+	}
+	return a
+}
+
+func (a *OIDCAPI) initProvider() error {
+	a.providerMu.Lock()
+	defer a.providerMu.Unlock()
+	if a.Provider != nil {
+		return nil
+	}
+	provider, err := a.newProvider()
+	if err != nil {
+		return err
+	}
+	a.Provider = provider
+	return nil
+}
+
+// RequireProvider responds with 503 while the OIDC provider is unreachable.
+func (a *OIDCAPI) RequireProvider(ctx *gin.Context) {
+	if err := a.initProvider(); err != nil {
+		ctx.AbortWithError(http.StatusServiceUnavailable, fmt.Errorf("OIDC provider unavailable: %w", err))
 	}
 }
 
@@ -109,6 +127,8 @@ type pendingElevation struct {
 type OIDCAPI struct {
 	DB                 *database.GormDatabase
 	Provider           rp.RelyingParty
+	newProvider        func() (rp.RelyingParty, error)
+	providerMu         sync.Mutex
 	UserChangeNotifier *UserChangeNotifier
 	UsernameClaim      string
 	GroupsClaim        string
@@ -321,7 +341,9 @@ func (a *OIDCAPI) CallbackHandler() gin.HandlerFunc {
 		w.Header().Set("Location", "../../")
 		w.WriteHeader(http.StatusTemporaryRedirect)
 	}
-	return gin.WrapF(rp.CodeExchangeHandler(rp.UserinfoCallback(callback), a.Provider))
+	return gin.WrapF(func(w http.ResponseWriter, r *http.Request) {
+		rp.CodeExchangeHandler(rp.UserinfoCallback(callback), a.Provider)(w, r)
+	})
 }
 
 func (a *OIDCAPI) handleElevationCallback(w http.ResponseWriter, elevate *pendingElevation, user *model.User) {

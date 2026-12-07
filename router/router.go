@@ -130,7 +130,7 @@ func Create(db *database.GormDatabase, vInfo *model.VersionInfo, conf *config.Co
 
 	if conf.OIDC.Enabled {
 		oidcHandler := api.NewOIDC(conf, db, userChangeNotifier)
-		oidcGroup := g.Group("/auth/oidc")
+		oidcGroup := g.Group("/auth/oidc", oidcHandler.RequireProvider)
 		oidcGroup.GET("/login", oidcHandler.LoginHandler())
 		oidcGroup.GET("/callback", oidcHandler.CallbackHandler())
 		oidcGroup.POST("/external/authorize", oidcHandler.ExternalAuthorizeHandler)
