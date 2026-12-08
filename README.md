@@ -53,6 +53,12 @@ We wanted a simple server for sending and receiving messages (in real time per W
 [REST-API](https://gotify.net/api-docs) ᛫
 [Setup Dev Environment](https://gotify.net/docs/dev-setup)
 
+## Managed hosting
+
+Don't want to run it yourself? [CoreHost](https://corehost.io/p/gotify?utm_source=github&utm_medium=readme) runs Gotify for you as a managed app, with automatic updates and nightly backups, in Australia, the US and Poland.
+
+<a href="https://corehost.io/p/gotify?utm_source=github&utm_medium=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.corehost.io/public/v1/apps/gotify/badge/price?theme=dark"><img alt="Gotify on CoreHost: from US$1.50/mo" src="https://api.corehost.io/public/v1/apps/gotify/badge/price?theme=light"></picture></a>
+
 ## Contributing
 
 We welcome all kinds of contribution, including bug reports, feature requests, documentation improvements, UI refinements, etc. Check out [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
