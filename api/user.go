@@ -10,13 +10,13 @@ import (
 	"github.com/gotify/server/v3/auth"
 	"github.com/gotify/server/v3/auth/password"
 	"github.com/gotify/server/v3/model"
+	"gorm.io/gorm"
 )
 
 // The UserDatabase interface for encapsulating database access.
 type UserDatabase interface {
 	GetUsers() ([]*model.User, error)
 	GetUserByID(id uint) (*model.User, error)
-	GetUserByName(name string) (*model.User, error)
 	DeleteUserByID(id uint) error
 	UpdateUser(user *model.User) error
 	CreateUser(user *model.User) error
@@ -216,23 +216,15 @@ func (a *UserAPI) CreateUser(ctx *gin.Context) {
 			}
 		}
 
-		existingUser, err := a.DB.GetUserByName(internal.Name)
-		if success := successOrAbort(ctx, 500, err); !success {
+		if err := a.DB.CreateUser(internal); err != nil {
+			handleUserError(ctx, err)
 			return
 		}
-
-		if existingUser == nil {
-			if success := successOrAbort(ctx, 500, a.DB.CreateUser(internal)); !success {
-				return
-			}
-			if err := a.UserChangeNotifier.fireUserAdded(internal.ID); err != nil {
-				ctx.AbortWithError(500, err)
-				return
-			}
-			ctx.JSON(200, toExternalUser(internal))
-		} else {
-			ctx.AbortWithError(400, errors.New("username already exists"))
+		if err := a.UserChangeNotifier.fireUserAdded(internal.ID); err != nil {
+			ctx.AbortWithError(500, err)
+			return
 		}
+		ctx.JSON(200, toExternalUser(internal))
 	}
 }
 
@@ -483,7 +475,8 @@ func (a *UserAPI) UpdateUserByID(ctx *gin.Context) {
 					}
 					dbUser.Pass = pw
 				}
-				if success := successOrAbort(ctx, 500, a.DB.UpdateUser(dbUser)); !success {
+				if err := a.DB.UpdateUser(dbUser); err != nil {
+					handleUserError(ctx, err)
 					return
 				}
 				ctx.JSON(200, toExternalUser(dbUser))
@@ -500,5 +493,13 @@ func toExternalUser(internal *model.User) *model.UserExternal {
 		Admin:     internal.Admin,
 		ID:        internal.ID,
 		CreatedAt: internal.CreatedAt,
+	}
+}
+
+func handleUserError(ctx *gin.Context, err error) {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		ctx.AbortWithError(400, errors.New("username already exists"))
+	} else {
+		ctx.AbortWithError(500, err)
 	}
 }

@@ -280,6 +280,7 @@ func (s *UserSuite) Test_CreateUser_NameAlreadyExists() {
 	s.a.CreateUser(s.ctx)
 
 	assert.Equal(s.T(), 400, s.recorder.Code)
+	assert.EqualError(s.T(), s.ctx.Errors[0].Err, "username already exists")
 }
 
 func (s *UserSuite) Test_CreateUser_EmptyPassword_Expect400() {
@@ -347,6 +348,23 @@ func (s *UserSuite) Test_UpdateUserByID_LastAdmin_Expect400() {
 	s.a.UpdateUserByID(s.ctx)
 
 	assert.Equal(s.T(), 400, s.recorder.Code)
+}
+
+func (s *UserSuite) Test_UpdateUserByID_DuplicateName_Expect400() {
+	s.db.CreateUser(&model.User{ID: 1, Name: "admin", Admin: true})
+	s.db.CreateUser(&model.User{ID: 2, Name: "ops"})
+
+	s.ctx.Params = gin.Params{{Key: "id", Value: "2"}}
+
+	s.ctx.Request = httptest.NewRequest("POST", "/user/2", strings.NewReader(`{"name": "admin", "pass": "", "admin": false}`))
+	s.ctx.Request.Header.Set("Content-Type", "application/json")
+	s.a.UpdateUserByID(s.ctx)
+
+	assert.Equal(s.T(), 400, s.recorder.Code)
+	assert.EqualError(s.T(), s.ctx.Errors[0].Err, "username already exists")
+	user, err := s.db.GetUserByID(2)
+	assert.NoError(s.T(), err)
+	assert.Equal(s.T(), "ops", user.Name)
 }
 
 func (s *UserSuite) Test_UpdateUserByID_UnknownUser() {
