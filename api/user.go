@@ -452,7 +452,7 @@ func (a *UserAPI) ChangePassword(ctx *gin.Context) {
 //	        $ref: "#/definitions/Error"
 func (a *UserAPI) UpdateUserByID(ctx *gin.Context) {
 	withID(ctx, "id", func(id uint) {
-		var updatedUser *model.UpdateUserExternal
+		updatedUser := model.UpdateUserExternal{}
 		if err := ctx.Bind(&updatedUser); err == nil {
 			dbUser, err := a.DB.GetUserByID(id)
 			if success := successOrAbort(ctx, 500, err); !success {

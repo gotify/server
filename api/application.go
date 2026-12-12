@@ -451,9 +451,13 @@ func (a *ApplicationAPI) UploadApplicationImage(ctx *gin.Context) {
 				return
 			}
 
-			name := generateNonExistingImageName(a.ImageDir, func() string {
+			name, err := generateNonExistingImageName(a.ImageDir, func() string {
 				return generateImageName() + ext
 			})
+			if err != nil {
+				ctx.AbortWithError(500, err)
+				return
+			}
 
 			err = saveImage(file, a.ImageDir+name)
 			if err != nil {
@@ -584,18 +588,25 @@ func writeImage(dst string, src io.Reader) (err error) {
 	return err
 }
 
-func exist(path string) bool {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return false
+func exist(path string) (bool, error) {
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
 	}
-	return true
+	return true, nil
 }
 
-func generateNonExistingImageName(imgDir string, gen func() string) string {
+func generateNonExistingImageName(imgDir string, gen func() string) (string, error) {
 	for {
 		name := gen()
-		if !exist(imgDir + name) {
-			return name
+		exists, err := exist(imgDir + name)
+		if err != nil {
+			return "", err
+		}
+		if !exists {
+			return name, nil
 		}
 	}
 }
