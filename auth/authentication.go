@@ -86,6 +86,7 @@ func (a *Auth) RequireApplicationToken(ctx *gin.Context) {
 	state, err := a.handleUser()(ctx)
 	if err != nil {
 		ctx.AbortWithError(500, err)
+		return
 	}
 	if state != authStateSkip {
 		// Return to the user that it's valid authentication, but we don't allow user auth for application endpoints.
@@ -107,7 +108,7 @@ func (a *Auth) evaluate(ctx *gin.Context, funcs ...func(ctx *gin.Context) (authS
 	for _, fn := range funcs {
 		state, err := fn(ctx)
 		if err != nil {
-			if errors.Is(err, errCannotParseToken) {
+			if errors.Is(err, errCannotParseToken) || errors.Is(err, errInvalidToken) {
 				ctx.AbortWithError(401, err)
 				return true
 			}
@@ -174,7 +175,7 @@ func (a *Auth) OptionalClientCookie(ctx *gin.Context) {
 		return
 	}
 	client, err := a.clientByToken(token)
-	if err != nil && !errors.Is(err, errCannotParseToken) {
+	if err != nil && !errors.Is(err, errCannotParseToken) && !errors.Is(err, errInvalidToken) {
 		ctx.AbortWithError(500, err)
 		return
 	}
