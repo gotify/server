@@ -3,6 +3,7 @@ linters:
   enable:
     - asciicheck
     - copyloopvar
+    - forbidigo
     - godot
     - gomodguard
     - goprintffuncname
@@ -29,6 +30,12 @@ linters:
     - testpackage
     - wsl
   settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^gin\.Context\.(Should)?Bind$
+          pkg: ^github\.com/gin-gonic/gin$
+          msg: Use the bind helper in api/internalutil.go or an explicit binder
     misspell:
       locale: US
   exclusions:

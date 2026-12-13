@@ -214,6 +214,22 @@ func (s *UserSuite) Test_CreateUser_Register_Anonymous() {
 	}
 }
 
+// GHSA-ch32-5q46-g7m5.
+func (s *UserSuite) Test_CreateUser_Yaml_notParsed() {
+	s.a.Registration = true
+	s.noLogin()
+
+	s.ctx.Request = httptest.NewRequest("POST", "/user", strings.NewReader("name: tom\npass: p"))
+	s.ctx.Request.Header.Set("Content-Type", "application/yaml")
+
+	s.a.CreateUser(s.ctx)
+
+	assert.Equal(s.T(), 400, s.recorder.Code)
+	if created, err := s.db.GetUserByName("tom"); assert.NoError(s.T(), err) {
+		assert.Nil(s.T(), created)
+	}
+}
+
 func (s *UserSuite) Test_CreateUser_Register_Admin_Anonymous() {
 	s.a.Registration = true
 	s.noLogin()

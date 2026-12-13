@@ -187,7 +187,7 @@ func (a *UserAPI) GetCurrentUser(ctx *gin.Context) {
 //	        $ref: "#/definitions/Error"
 func (a *UserAPI) CreateUser(ctx *gin.Context) {
 	user := model.CreateUserExternal{}
-	if err := ctx.Bind(&user); err == nil {
+	if err := bind(ctx, &user); err == nil {
 		if err := password.ValidateNewPassword(user.Pass); err != nil {
 			ctx.AbortWithError(http.StatusBadRequest, err)
 			return
@@ -378,7 +378,7 @@ func (a *UserAPI) DeleteUserByID(ctx *gin.Context) {
 //	        $ref: "#/definitions/Error"
 func (a *UserAPI) ChangePassword(ctx *gin.Context) {
 	pw := model.UserExternalPass{}
-	if err := ctx.Bind(&pw); err == nil {
+	if err := bind(ctx, &pw); err == nil {
 		if err := password.ValidateNewPassword(pw.Pass); err != nil {
 			ctx.AbortWithError(http.StatusBadRequest, err)
 			return
@@ -445,7 +445,7 @@ func (a *UserAPI) ChangePassword(ctx *gin.Context) {
 func (a *UserAPI) UpdateUserByID(ctx *gin.Context) {
 	withID(ctx, "id", func(id uint) {
 		var updatedUser *model.UpdateUserExternal
-		if err := ctx.Bind(&updatedUser); err == nil {
+		if err := bind(ctx, &updatedUser); err == nil {
 			dbUser, err := a.DB.GetUserByID(id)
 			if success := successOrAbort(ctx, 500, err); !success {
 				return
