@@ -20,7 +20,6 @@ const (
 
 var (
 	errInvalidToken     = errors.New("invalid token")
-	errCannotParseToken = errors.New("cannot parse token")
 	errNoPrivateKey     = errors.New("no private key")
 	tokenCharacters     = []byte("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
 	pluginPrefix        = "P"
@@ -108,24 +107,24 @@ func NewEnhancedToken(ident string) *EnhancedToken {
 func ParseEnhancedToken(token string) (*EnhancedToken, error) {
 	token, found := strings.CutPrefix(token, enhancedTokenPrefix)
 	if !found {
-		return nil, fmt.Errorf("%w: token must start with %s", errCannotParseToken, enhancedTokenPrefix)
+		return nil, fmt.Errorf("%w: token must start with %s", errInvalidToken, enhancedTokenPrefix)
 	}
 
 	// count number of dots, one dot -> ident then private key, three dots -> ident, public key, challenge then signature
 	fields := strings.SplitN(token, ".", 4)
 	if len(fields) != 2 && len(fields) != 4 {
-		return nil, fmt.Errorf("%w: token must have 2 or 4 fields separated by dots", errCannotParseToken)
+		return nil, fmt.Errorf("%w: token must have 2 or 4 fields separated by dots", errInvalidToken)
 	}
 	ident := fields[0]
 	pkOrPubkeyB64 := fields[1]
 	pkOrPubkeyBytesLen := base64.RawURLEncoding.DecodedLen(len(pkOrPubkeyB64))
 	pkOrPubkey, err := base64.RawURLEncoding.DecodeString(pkOrPubkeyB64)
 	if err != nil {
-		return nil, fmt.Errorf("%w: base64 decode failed: %w", errCannotParseToken, err)
+		return nil, fmt.Errorf("%w: base64 decode failed: %w", errInvalidToken, err)
 	}
 	if len(fields) == 2 {
 		if pkOrPubkeyBytesLen != ed25519.SeedSize {
-			return nil, fmt.Errorf("%w: private key must be %d bytes", errCannotParseToken, ed25519.SeedSize)
+			return nil, fmt.Errorf("%w: private key must be %d bytes", errInvalidToken, ed25519.SeedSize)
 		}
 		return &EnhancedToken{
 			ident:        ident,
@@ -133,27 +132,27 @@ func ParseEnhancedToken(token string) (*EnhancedToken, error) {
 		}, nil
 	}
 	if pkOrPubkeyBytesLen != ed25519.PublicKeySize {
-		return nil, fmt.Errorf("%w: public key must be %d bytes", errCannotParseToken, ed25519.PublicKeySize)
+		return nil, fmt.Errorf("%w: public key must be %d bytes", errInvalidToken, ed25519.PublicKeySize)
 	}
 	timestampStr := fields[2]
 	timestamp, err := strconv.ParseInt(timestampStr, 10, 64)
 	if err != nil {
-		return nil, fmt.Errorf("%w: timestamp must be an integer: %w", errCannotParseToken, err)
+		return nil, fmt.Errorf("%w: timestamp must be an integer: %w", errInvalidToken, err)
 	}
 	signatureB64 := fields[3]
 	signatureBytesLen := base64.RawURLEncoding.DecodedLen(len(signatureB64))
 	if signatureBytesLen != ed25519.SignatureSize {
-		return nil, fmt.Errorf("%w: signature must be %d bytes", errCannotParseToken, ed25519.SignatureSize)
+		return nil, fmt.Errorf("%w: signature must be %d bytes", errInvalidToken, ed25519.SignatureSize)
 	}
 	signature, err := base64.RawURLEncoding.DecodeString(signatureB64)
 	if err != nil {
-		return nil, fmt.Errorf("%w: base64 decode failed: %w", errCannotParseToken, err)
+		return nil, fmt.Errorf("%w: base64 decode failed: %w", errInvalidToken, err)
 	}
 	sha512 := sha512.New()
 	sha512.Write([]byte("iat=")) // query-like encoding to give us some semantic headroom should we need more fields in the future
 	fmt.Fprintf(sha512, "%d", timestamp)
 	if err := ed25519.VerifyWithOptions(pkOrPubkey, sha512.Sum(nil), signature, &ed25519.Options{Hash: crypto.SHA512}); err != nil {
-		return nil, errInvalidToken
+		return nil, fmt.Errorf("%w: signature verification failed", errInvalidToken)
 	}
 	return &EnhancedToken{
 		ident:        ident,

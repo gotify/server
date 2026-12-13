@@ -1,9 +1,11 @@
 package auth
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -478,4 +480,36 @@ func (s *AuthenticationSuite) TestOptionalClientCookie() {
 
 	// cross-origin is rejected even without a cookie
 	s.assertCsrfRequest(map[string]string{"Sec-Fetch-Site": "cross-site"}, "", s.auth.OptionalClientCookie, 403)
+}
+
+type failingUserDB struct{ Database }
+
+func (failingUserDB) GetUserByName(string) (*model.User, error) {
+	return nil, errors.New("db failure")
+}
+
+func (s *AuthenticationSuite) TestRequireApplicationTokenDBError() {
+	a := *s.auth
+	a.DB = failingUserDB{s.DB}
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest("GET", "/", nil)
+	ctx.Request.SetBasicAuth("admin", "pw")
+	a.RequireApplicationToken(ctx)
+
+	assert.Equal(s.T(), 500, recorder.Code)
+	assert.Len(s.T(), ctx.Errors, 1)
+}
+
+func (s *AuthenticationSuite) TestEnhancedTokenInvalidSignature() {
+	signed, err := NewEnhancedToken("c").Sign(timeNow().Unix())
+	require.NoError(s.T(), err)
+	token := signed.String()
+	token = token[:strings.LastIndex(token, ".")+1] + strings.Repeat("A", 86)
+
+	s.assertHeaderRequest(headerName, token, s.auth.RequireClient, 401)
+	s.assertHeaderRequest(headerName, token, s.auth.RequireApplicationToken, 401)
+	ctx := s.assertCookieRequest(token, s.auth.OptionalClientCookie, 200)
+	assert.Nil(s.T(), GetClient(ctx))
 }
