@@ -199,7 +199,7 @@ func (a *UserAPI) CreateUser(ctx *gin.Context) {
 		}
 		internal := &model.User{
 			Name:  user.Name,
-			Admin: user.Admin,
+			Admin: *user.Admin,
 			Pass:  pw,
 		}
 
@@ -455,13 +455,13 @@ func (a *UserAPI) UpdateUserByID(ctx *gin.Context) {
 				if success := successOrAbort(ctx, 500, err); !success {
 					return
 				}
-				if !updatedUser.Admin && dbUser.Admin && adminCount == 1 {
+				if !*updatedUser.Admin && dbUser.Admin && adminCount == 1 {
 					ctx.AbortWithError(400, errors.New("cannot delete last admin"))
 					return
 				}
 
 				dbUser.Name = updatedUser.Name
-				dbUser.Admin = updatedUser.Admin
+				dbUser.Admin = *updatedUser.Admin
 
 				if updatedUser.Pass != "" {
 					if err := password.ValidateNewPassword(updatedUser.Pass); err != nil {
