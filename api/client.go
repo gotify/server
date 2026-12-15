@@ -97,7 +97,7 @@ func (a *ClientAPI) UpdateClient(ctx *gin.Context) {
 		}
 		if client != nil && client.UserID == auth.GetUserID(ctx) {
 			newValues := ClientParams{}
-			if err := ctx.Bind(&newValues); err == nil {
+			if err := bind(ctx, &newValues); err == nil {
 				client.Name = newValues.Name
 				if newValues.ExpiresAfterInactivitySeconds != nil {
 					client.ExpiresAfterInactivitySeconds = *newValues.ExpiresAfterInactivitySeconds
@@ -150,7 +150,7 @@ func (a *ClientAPI) UpdateClient(ctx *gin.Context) {
 //	        $ref: "#/definitions/Error"
 func (a *ClientAPI) CreateClient(ctx *gin.Context) {
 	clientParams := ClientParams{}
-	if err := ctx.Bind(&clientParams); err == nil {
+	if err := bind(ctx, &clientParams); err == nil {
 		tokenPublic, tokenPrivate := generateClientToken()
 		client := model.Client{
 			Name:   clientParams.Name,
@@ -306,7 +306,7 @@ func (a *ClientAPI) DeleteClient(ctx *gin.Context) {
 func (a *ClientAPI) ElevateClient(ctx *gin.Context) {
 	withID(ctx, "id", func(id uint) {
 		var params model.ElevateRequest
-		if err := ctx.Bind(&params); err != nil {
+		if err := bind(ctx, &params); err != nil {
 			return
 		}
 

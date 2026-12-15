@@ -10,13 +10,13 @@ import (
 	"github.com/gotify/server/v3/auth"
 	"github.com/gotify/server/v3/auth/password"
 	"github.com/gotify/server/v3/model"
+	"gorm.io/gorm"
 )
 
 // The UserDatabase interface for encapsulating database access.
 type UserDatabase interface {
 	GetUsers() ([]*model.User, error)
 	GetUserByID(id uint) (*model.User, error)
-	GetUserByName(name string) (*model.User, error)
 	DeleteUserByID(id uint) error
 	UpdateUser(user *model.User) error
 	CreateUser(user *model.User) error
@@ -187,7 +187,7 @@ func (a *UserAPI) GetCurrentUser(ctx *gin.Context) {
 //	        $ref: "#/definitions/Error"
 func (a *UserAPI) CreateUser(ctx *gin.Context) {
 	user := model.CreateUserExternal{}
-	if err := ctx.Bind(&user); err == nil {
+	if err := bind(ctx, &user); err == nil {
 		if err := password.ValidateNewPassword(user.Pass); err != nil {
 			ctx.AbortWithError(http.StatusBadRequest, err)
 			return
@@ -216,23 +216,15 @@ func (a *UserAPI) CreateUser(ctx *gin.Context) {
 			}
 		}
 
-		existingUser, err := a.DB.GetUserByName(internal.Name)
-		if success := successOrAbort(ctx, 500, err); !success {
+		if err := a.DB.CreateUser(internal); err != nil {
+			handleUserError(ctx, err)
 			return
 		}
-
-		if existingUser == nil {
-			if success := successOrAbort(ctx, 500, a.DB.CreateUser(internal)); !success {
-				return
-			}
-			if err := a.UserChangeNotifier.fireUserAdded(internal.ID); err != nil {
-				ctx.AbortWithError(500, err)
-				return
-			}
-			ctx.JSON(200, toExternalUser(internal))
-		} else {
-			ctx.AbortWithError(400, errors.New("username already exists"))
+		if err := a.UserChangeNotifier.fireUserAdded(internal.ID); err != nil {
+			ctx.AbortWithError(500, err)
+			return
 		}
+		ctx.JSON(200, toExternalUser(internal))
 	}
 }
 
@@ -386,7 +378,7 @@ func (a *UserAPI) DeleteUserByID(ctx *gin.Context) {
 //	        $ref: "#/definitions/Error"
 func (a *UserAPI) ChangePassword(ctx *gin.Context) {
 	pw := model.UserExternalPass{}
-	if err := ctx.Bind(&pw); err == nil {
+	if err := bind(ctx, &pw); err == nil {
 		if err := password.ValidateNewPassword(pw.Pass); err != nil {
 			ctx.AbortWithError(http.StatusBadRequest, err)
 			return
@@ -453,7 +445,7 @@ func (a *UserAPI) ChangePassword(ctx *gin.Context) {
 func (a *UserAPI) UpdateUserByID(ctx *gin.Context) {
 	withID(ctx, "id", func(id uint) {
 		updatedUser := model.UpdateUserExternal{}
-		if err := ctx.Bind(&updatedUser); err == nil {
+		if err := bind(ctx, &updatedUser); err == nil {
 			dbUser, err := a.DB.GetUserByID(id)
 			if success := successOrAbort(ctx, 500, err); !success {
 				return
@@ -483,7 +475,8 @@ func (a *UserAPI) UpdateUserByID(ctx *gin.Context) {
 					}
 					dbUser.Pass = pw
 				}
-				if success := successOrAbort(ctx, 500, a.DB.UpdateUser(dbUser)); !success {
+				if err := a.DB.UpdateUser(dbUser); err != nil {
+					handleUserError(ctx, err)
 					return
 				}
 				ctx.JSON(200, toExternalUser(dbUser))
@@ -500,5 +493,13 @@ func toExternalUser(internal *model.User) *model.UserExternal {
 		Admin:     internal.Admin,
 		ID:        internal.ID,
 		CreatedAt: internal.CreatedAt,
+	}
+}
+
+func handleUserError(ctx *gin.Context, err error) {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		ctx.AbortWithError(400, errors.New("username already exists"))
+	} else {
+		ctx.AbortWithError(500, err)
 	}
 }

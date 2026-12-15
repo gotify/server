@@ -240,7 +240,7 @@ func (a *OIDCAPI) ElevateHandler(ctx *gin.Context) {
 //	        $ref: "#/definitions/Error"
 func (a *OIDCAPI) ElevateConfirmHandler(ctx *gin.Context) {
 	var elevate pendingElevation
-	if err := ctx.Bind(&elevate); err != nil {
+	if err := bind(ctx, &elevate); err != nil {
 		return
 	}
 	a.startElevation(ctx, &elevate)

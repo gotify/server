@@ -94,7 +94,7 @@ type ApplicationParams struct {
 //	        $ref: "#/definitions/Error"
 func (a *ApplicationAPI) CreateApplication(ctx *gin.Context) {
 	applicationParams := ApplicationParams{}
-	if err := ctx.Bind(&applicationParams); err == nil {
+	if err := bind(ctx, &applicationParams); err == nil {
 		if !validateSortKey(ctx, applicationParams.SortKey) {
 			return
 		}
@@ -266,7 +266,7 @@ func (a *ApplicationAPI) UpdateApplication(ctx *gin.Context) {
 		}
 		if app != nil && app.UserID == auth.GetUserID(ctx) {
 			applicationParams := ApplicationParams{}
-			if err := ctx.Bind(&applicationParams); err == nil {
+			if err := bind(ctx, &applicationParams); err == nil {
 				if !validateSortKey(ctx, applicationParams.SortKey) {
 					return
 				}
@@ -351,7 +351,7 @@ func (a *ApplicationAPI) UpdateApplicationSecurity(ctx *gin.Context) {
 
 		action := model.SecurityUpdateAction{}
 		response := model.SecurityUpdateActionResponse{}
-		if err := ctx.Bind(&action); err == nil {
+		if err := bind(ctx, &action); err == nil {
 			if action.RegenerateToken {
 				tokenPublic, tokenPrivate := generateApplicationToken()
 				app.Token = tokenPublic
