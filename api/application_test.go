@@ -9,8 +9,12 @@ import (
 	"mime/multipart"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gotify/server/v3/auth"
@@ -879,3 +883,39 @@ func (d *failingUpdateAppDB) UpdateApplication(*model.Application) error {
 type errReader struct{ err error }
 
 func (r errReader) Read([]byte) (int, error) { return 0, r.err }
+
+func (s *ApplicationSuite) Test_UploadAppImage_NonNotExistStatErrorReturns500() {
+	if runtime.GOOS == "windows" {
+		// On Windows, stat on <regular-file>/<name> reports a not-exist
+		// error, so this setup cannot produce a non-IsNotExist stat error.
+		s.T().Skip("not applicable on windows")
+	}
+	s.db.User(5).App(1)
+
+	notADir := filepath.Join(s.imageDir.Path(), "notadir")
+	require.NoError(s.T(), os.WriteFile(notADir, []byte("x"), 0o644))
+	s.a.ImageDir = notADir + "/"
+
+	cType, buffer, err := upload(map[string]*os.File{"file": mustOpen("../test/assets/image.png")})
+	require.NoError(s.T(), err)
+	s.ctx.Request = httptest.NewRequest("POST", "/irrelevant", &buffer)
+	s.ctx.Request.Header.Set("Content-Type", cType)
+	test.WithUser(s.ctx, 5)
+	s.ctx.Params = gin.Params{{Key: "id", Value: "1"}}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.a.UploadApplicationImage(s.ctx)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		s.T().Fatal("UploadApplicationImage hung on non-IsNotExist os.Stat error")
+	}
+
+	assert.Equal(s.T(), 500, s.recorder.Code)
+	require.NotEmpty(s.T(), s.ctx.Errors)
+	assert.ErrorIs(s.T(), s.ctx.Errors.Last().Err, syscall.ENOTDIR)
+}
