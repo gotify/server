@@ -33,6 +33,10 @@ func (d *GormDatabase) GetUserByOIDC(oidcID string) (*model.User, error) {
 
 // GetUserByID returns the user by the given id or nil.
 func (d *GormDatabase) GetUserByID(id uint) (*model.User, error) {
+	if id == 0 {
+		return nil, nil
+	}
+
 	user := new(model.User)
 	err := d.DB.Find(user, id).Error
 	if err == gorm.ErrRecordNotFound {
