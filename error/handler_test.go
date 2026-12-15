@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/gotify/server/v3/mode"
 	"github.com/gotify/server/v3/model"
 	"github.com/stretchr/testify/assert"
@@ -59,7 +60,7 @@ func TestValidationError(t *testing.T) {
 	ctx, _ := gin.CreateTestContext(rec)
 	ctx.Request = httptest.NewRequest("GET", "/uri", nil)
 
-	assert.Error(t, ctx.Bind(&testValidate{Age: 150, Limit: 20}))
+	assert.Error(t, ctx.MustBindWith(&testValidate{Age: 150, Limit: 20}, binding.Form))
 	Handler()(ctx)
 
 	err := new(model.Error)

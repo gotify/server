@@ -362,7 +362,7 @@ func (a *MessageAPI) DeleteMessage(ctx *gin.Context) {
 //	        $ref: "#/definitions/Error"
 func (a *MessageAPI) CreateMessage(ctx *gin.Context) {
 	message := model.CreateMessage{}
-	if err := ctx.Bind(&message); err != nil {
+	if err := bind(ctx, &message); err != nil {
 		return
 	}
 

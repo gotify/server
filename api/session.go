@@ -81,7 +81,7 @@ func (a *SessionAPI) Login(ctx *gin.Context) {
 	}
 
 	clientParams := ClientParams{}
-	if err := ctx.Bind(&clientParams); err != nil {
+	if err := bind(ctx, &clientParams); err != nil {
 		return
 	}
 
