@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -31,6 +32,7 @@ type UserSuite struct {
 	notifiedAdd    bool
 	notifiedDelete bool
 	notifier       *UserChangeNotifier
+	imageDir       *test.TmpDir
 }
 
 func (s *UserSuite) BeforeTest(suiteName, testName string) {
@@ -49,10 +51,13 @@ func (s *UserSuite) BeforeTest(suiteName, testName string) {
 		s.notifiedAdd = true
 		return nil
 	})
-	s.a = &UserAPI{DB: s.db, UserChangeNotifier: s.notifier}
+	tmpDir := test.NewTmpDir("gotify_usersuite")
+	s.imageDir = &tmpDir
+	s.a = &UserAPI{DB: s.db, UserChangeNotifier: s.notifier, ImageDir: s.imageDir.Path() + "/"}
 }
 
 func (s *UserSuite) AfterTest(suiteName, testName string) {
+	s.imageDir.Clean()
 	s.db.Close()
 }
 
@@ -149,6 +154,24 @@ func (s *UserSuite) Test_DeleteUserByID() {
 	assert.Equal(s.T(), 200, s.recorder.Code)
 	s.db.AssertUserNotExist(2)
 	assert.True(s.T(), s.notifiedDelete)
+}
+
+func (s *UserSuite) Test_DeleteUserByID_RemovesApplicationImages() {
+	s.db.User(2)
+	imageName := "app-image.png"
+	imagePath := s.imageDir.Path(imageName)
+	require.NoError(s.T(), os.WriteFile(imagePath, []byte("image"), 0o644))
+	require.NoError(s.T(), s.db.CreateApplication(&model.Application{ID: 1, UserID: 2, Token: "Aimage", Image: imageName}))
+	assert.FileExists(s.T(), imagePath)
+
+	s.ctx.Params = gin.Params{{Key: "id", Value: "2"}}
+
+	s.a.DeleteUserByID(s.ctx)
+
+	assert.Equal(s.T(), 200, s.recorder.Code)
+	s.db.AssertUserNotExist(2)
+	s.db.AssertAppNotExist(1)
+	assert.NoFileExists(s.T(), imagePath)
 }
 
 func (s *UserSuite) Test_DeleteUserByID_NotifyFail() {

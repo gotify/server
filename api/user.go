@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,6 +22,7 @@ type UserDatabase interface {
 	UpdateUser(user *model.User) error
 	CreateUser(user *model.User) error
 	CountUser(condition ...any) (int64, error)
+	GetApplicationsByUser(userID uint) ([]*model.Application, error)
 }
 
 // UserChangeNotifier notifies listeners for user changes.
@@ -63,6 +65,7 @@ type UserAPI struct {
 	PasswordStrength   int
 	UserChangeNotifier *UserChangeNotifier
 	Registration       bool
+	ImageDir           string
 }
 
 // GetUsers returns all the users
@@ -332,11 +335,22 @@ func (a *UserAPI) DeleteUserByID(ctx *gin.Context) {
 				ctx.AbortWithError(400, errors.New("cannot delete last admin"))
 				return
 			}
+			apps, err := a.DB.GetApplicationsByUser(id)
+			if success := successOrAbort(ctx, 500, err); !success {
+				return
+			}
 			if err := a.UserChangeNotifier.fireUserDeleted(id); err != nil {
 				ctx.AbortWithError(500, err)
 				return
 			}
-			successOrAbort(ctx, 500, a.DB.DeleteUserByID(id))
+			if success := successOrAbort(ctx, 500, a.DB.DeleteUserByID(id)); !success {
+				return
+			}
+			for _, app := range apps {
+				if app.Image != "" {
+					os.Remove(a.ImageDir + app.Image)
+				}
+			}
 		} else {
 			ctx.AbortWithError(404, errors.New("user does not exist"))
 		}
