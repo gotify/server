@@ -1,0 +1,47 @@
+name: Questions
+description: Having difficulties with Gotify? Feel free to ask here
+labels: ['question']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Alternative ways to get help:
+        - [Official documentation](https://gotify.net/)
+        - [Community chat](https://matrix.to/#/#gotify:matrix.org)
+
+  - type: dropdown
+    id: documentation
+    attributes:
+      label: Have you read the documentation?
+      options:
+        - Yes, but it does not include information regarding my question.
+        - Yes, but the steps described in the documentation do not work on my machine.
+        - Yes, but I am having difficulty understanding it and want clarification.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: How are you running Gotify server?
+      options:
+        - Docker
+        - Linux
+        - Windows
+        - Other (please describe below)
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Describe your problem
+      placeholder: I'm having difficulties setting up my Apache reverse proxy ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: information
+    attributes:
+      label: Any errors, logs, or other information that might help us identify your problem
+      description: For example `docker-compose.yml`, `nginx.conf`, logcat or browser requests. Please mask sensitive information such as tokens.

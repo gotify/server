@@ -1,0 +1,118 @@
+name: Bug report
+description: Found a bug? Tell us and help us improve
+labels: ['a:bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not report security vulnerabilities here, see the [security policy](https://github.com/gotify/server/security/policy) instead.
+
+        If the bug only affects the Android app, please open the issue in [gotify/android](https://github.com/gotify/android/issues) instead.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened, and what did you expect instead?
+      description: Include screenshots if they help.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: If an API call is involved, please include the request or your code.
+      placeholder: |
+        1. Start Gotify with ...
+        2. Open ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: discovery
+    attributes:
+      label: How did you find this bug, and how does it affect you?
+      description: |
+        For example: you ran into it while using Gotify, or found it by reading the code or with an AI tool. If you haven't run into it in practice, please say so.
+
+        AI tools are allowed, but you must have reproduced the bug on a running Gotify instance, and you must understand and have tested any fix.
+        Please wait for a maintainer to confirm the bug before opening a PR. We may close reports of theoretical problems, even if they are technically correct.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Gotify version
+      description: Please check that the bug still exists in the [latest release](https://github.com/gotify/server/releases/latest).
+      placeholder: e.g. 3.x.x
+    validations:
+      required: true
+
+  - type: dropdown
+    id: client
+    attributes:
+      label: Where does the problem occur?
+      multiple: true
+      options:
+        - WebUI
+        - gotify/cli
+        - gotify/android
+        - API call or third-party client
+        - Server or plugin
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: How is Gotify server running?
+      options:
+        - Docker
+        - Linux
+        - Windows
+        - Other (please describe in the configuration field)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database
+      options:
+        - SQLite (default)
+        - MySQL / MariaDB
+        - PostgreSQL
+    validations:
+      required: true
+
+  - type: dropdown
+    id: proxy
+    attributes:
+      label: Reverse proxy
+      description: Select "No reverse proxy" if the problem also occurs without one.
+      options:
+        - No reverse proxy
+        - Nginx
+        - Apache
+        - Caddy
+        - Traefik
+        - Other (please describe in the configuration field)
+    validations:
+      required: true
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: Docker command or compose file, Gotify config, and reverse proxy config. Please mask sensitive information.
+      render: text
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Server logs, browser console output or logcat. Please mask sensitive information such as tokens.
+      render: text
