@@ -286,6 +286,18 @@ func (s *UserSuite) Test_CreateUser_NoName() {
 	assert.Equal(s.T(), 400, s.recorder.Code)
 }
 
+func (s *UserSuite) Test_CreateUser_NoAdmin_Expect400() {
+	s.loginAdmin()
+
+	s.ctx.Request = httptest.NewRequest("POST", "/user", strings.NewReader(`{"name": "tom", "pass": "mylittlepony"}`))
+	s.ctx.Request.Header.Set("Content-Type", "application/json")
+
+	s.a.CreateUser(s.ctx)
+
+	assert.Equal(s.T(), 400, s.recorder.Code)
+	s.db.AssertUsernameNotExist("tom")
+}
+
 func (s *UserSuite) Test_CreateUser_NameAlreadyExists() {
 	s.loginAdmin()
 	s.db.NewUserWithName(2, "tom")
@@ -381,6 +393,25 @@ func (s *UserSuite) Test_UpdateUserByID_DuplicateName_Expect400() {
 	user, err := s.db.GetUserByID(2)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), "ops", user.Name)
+}
+
+func (s *UserSuite) Test_UpdateUserByID_NoAdmin_Expect400() {
+	s.db.CreateUser(&model.User{ID: 2, Name: "ops", Admin: true})
+	s.db.CreateUser(&model.User{ID: 3, Name: "admin", Admin: true})
+
+	s.ctx.Params = gin.Params{{Key: "id", Value: "2"}}
+
+	s.ctx.Request = httptest.NewRequest("POST", "/user/2", strings.NewReader(`{"name": "ops-renamed"}`))
+	s.ctx.Request.Header.Set("Content-Type", "application/json")
+	s.a.UpdateUserByID(s.ctx)
+
+	assert.Equal(s.T(), 400, s.recorder.Code)
+	user, err := s.db.GetUserByID(2)
+	assert.NoError(s.T(), err)
+	if assert.NotNil(s.T(), user) {
+		assert.Equal(s.T(), "ops", user.Name)
+		assert.True(s.T(), user.Admin)
+	}
 }
 
 func (s *UserSuite) Test_UpdateUserByID_UnknownUser() {
