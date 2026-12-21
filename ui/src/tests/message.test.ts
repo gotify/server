@@ -309,5 +309,14 @@ describe('Messages', () => {
         await waitForExists(page, '.message .title', backup3.title);
         expect(await extractMessages(1)).toEqual([backup3]);
     });
+    it('shows app of a message from an app created after page load', async () => {
+        const token = await createApp('Monitoring');
+        await createMessage(m('Disk usage', 'Disk usage is at 91%.'), token);
+
+        await waitForExists(page, `${naviId} a`, 'Monitoring');
+        const logo = await page.waitForSelector('#messages .message img[alt="Monitoring logo"]');
+        const src = await logo!.evaluate((img) => img.getAttribute('src'));
+        expect(src).toMatch(/static\/defaultapp\.png$/);
+    });
     it('does logout', async () => await auth.logout(page));
 });

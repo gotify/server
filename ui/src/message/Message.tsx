@@ -249,7 +249,7 @@ const HeaderWide = ({
     return (
         <div className={classes.header}>
             <div className={classes.imageWrapper}>
-                {image !== null ? (
+                {image != null ? (
                     <img
                         src={config.get('url') + image}
                         alt={`${appName} logo`}
@@ -311,7 +311,7 @@ const HeaderSmall = ({
                     <Delete />
                 </IconButton>
                 <div style={{width: 30, height: 30}}>
-                    {image !== null ? (
+                    {image != null ? (
                         <img
                             src={config.get('url') + image}
                             alt={`${appName} logo`}
