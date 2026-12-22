@@ -21,6 +21,7 @@ import (
 	"github.com/gotify/server/v3/test/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -475,6 +476,38 @@ func TestNewManager_MessengerAddedAfterInit_createsApplication(t *testing.T) {
 			assert.Equal(t, uint(1), app.UserID)
 		}
 	}
+}
+
+func TestNewManager_ConfigRejected_storesDefaultConfig(t *testing.T) {
+	db := testdb.NewDBWithDefaultUser(t)
+	assert.NoError(t, db.CreatePluginConf(&model.PluginConf{
+		UserID:     1,
+		ModulePath: mock.ModulePath,
+		Enabled:    true,
+		Token:      auth.GeneratePluginToken(),
+		Config:     []byte("testkey: old\nisnotvalid: true\n"),
+	}))
+
+	manager, err := NewManager(db, "", nil, nil)
+	assert.NoError(t, err)
+	assert.NoError(t, manager.LoadPlugin(new(mock.Plugin)))
+	assert.NoError(t, manager.InitializeForUserID(1))
+
+	conf, err := db.GetPluginConfByUserAndPath(1, mock.ModulePath)
+	assert.NoError(t, err)
+	assert.False(t, conf.Enabled)
+	assert.Contains(t, string(conf.Config), "# testkey: old\r\n# isnotvalid: true\r\n")
+
+	inst := manager.instances[conf.ID].(*mock.PluginInstance)
+	stored := inst.DefaultConfig()
+	assert.NoError(t, yaml.Unmarshal(conf.Config, stored))
+	assert.Equal(t, inst.DefaultConfig(), stored)
+
+	// The stored config is accepted on the next startup and must not be replaced again.
+	assert.NoError(t, manager.InitializeForUserID(1))
+	restarted, err := db.GetPluginConfByUserAndPath(1, mock.ModulePath)
+	assert.NoError(t, err)
+	assert.Equal(t, string(conf.Config), string(restarted.Config))
 }
 
 // failingDB wraps a real test database so that individual operations can be
