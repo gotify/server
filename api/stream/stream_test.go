@@ -638,3 +638,60 @@ func waitForConnectedClients(api *API, count int) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+func TestNotifyDoesNotHoldLockWhileBlocked(t *testing.T) {
+	api := New(time.Hour, time.Hour, nil)
+	slow := newClient(nil, 1, "slow-token", func(*client) {})
+	api.register(slow)
+
+	first := &model.MessageExternal{ID: 1, Message: "first"}
+	second := &model.MessageExternal{ID: 2, Message: "second"}
+	slow.write <- first
+
+	notifyDone := make(chan struct{})
+	go func() {
+		defer close(notifyDone)
+		api.Notify(1, second)
+	}()
+
+	// Give Notify a chance to block on the full write channel. The mutation
+	// below targets the same userID, so under -race it also verifies that
+	// Notify iterates over a copy of the client slice, not the live slice.
+	time.Sleep(50 * time.Millisecond)
+
+	mutateDone := make(chan struct{})
+	other := newClient(nil, 1, "other-token", func(*client) {})
+	go func() {
+		defer close(mutateDone)
+		api.register(other)
+		api.remove(other)
+	}()
+
+	select {
+	case <-mutateDone:
+	case <-time.After(2 * time.Second):
+		<-slow.write
+		<-notifyDone
+		<-mutateDone
+		t.Fatal("Notify held lock while blocked on slow client")
+	}
+
+	for _, want := range []*model.MessageExternal{first, second} {
+		select {
+		case got := <-slow.write:
+			assert.Equal(t, want, got)
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for message on slow client")
+		}
+	}
+
+	select {
+	case <-notifyDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Notify did not finish after draining client channel")
+	}
+
+	close(slow.closed)
+	api.Notify(1, &model.MessageExternal{ID: 3, Message: "after-close"})
+	assert.Equal(t, 0, len(slow.write))
+}
