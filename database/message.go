@@ -87,9 +87,14 @@ func (d *GormDatabase) DeleteMessagesByApplication(applicationID uint) error {
 
 // DeleteMessagesByUser deletes all messages from a user.
 func (d *GormDatabase) DeleteMessagesByUser(userID uint) error {
-	app, _ := d.GetApplicationsByUser(userID)
-	for _, app := range app {
-		d.DeleteMessagesByApplication(app.ID)
+	apps, err := d.GetApplicationsByUser(userID)
+	if err != nil {
+		return err
+	}
+	for _, app := range apps {
+		if err := d.DeleteMessagesByApplication(app.ID); err != nil {
+			return err
+		}
 	}
 	return nil
 }

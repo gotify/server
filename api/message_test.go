@@ -14,6 +14,7 @@ import (
 	"github.com/gotify/server/v3/test"
 	"github.com/gotify/server/v3/test/testdb"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -266,6 +267,16 @@ func (s *MessageSuite) Test_DeleteMessage() {
 
 	assert.Equal(s.T(), 200, s.recorder.Code)
 	s.db.AssertMessageNotExist(50)
+}
+
+func (s *MessageSuite) Test_DeleteMessages_databaseError() {
+	s.db.User(6).App(1).Message(50)
+	require.NoError(s.T(), s.db.DB.Migrator().DropTable(new(model.Message)))
+
+	test.WithUser(s.ctx, 6)
+	s.a.DeleteMessages(s.ctx)
+
+	assert.Equal(s.T(), 500, s.recorder.Code)
 }
 
 func (s *MessageSuite) Test_DeleteMessageWithID() {
