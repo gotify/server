@@ -20,6 +20,7 @@ export const registerReactions = (stores: StoreMapping) => {
 
     const loadAll = () => {
         stores.wsStore.listen((message) => {
+            stores.appStore.refreshIfMissing(message.appid);
             stores.messagesStore.publishSingleMessage(message);
             Notifications.notifyNewMessage(message);
             if (message.priority >= 4 && Date.now() > lastAudio + AUDIO_REPEAT_DELAY) {
