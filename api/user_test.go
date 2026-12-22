@@ -106,6 +106,12 @@ func (s *UserSuite) Test_GetUserByID_UnknownUser() {
 	assert.Equal(s.T(), 404, s.recorder.Code)
 }
 
+func (s *UserSuite) Test_GetUserByID_ZeroID() {
+	s.ctx.Params = gin.Params{{Key: "id", Value: "0"}}
+	s.a.GetUserByID(s.ctx)
+	assert.Equal(s.T(), 404, s.recorder.Code)
+}
+
 func (s *UserSuite) Test_DeleteUserByID_LastAdmin_Expect400() {
 	s.db.CreateUser(&model.User{
 		ID:    7,
@@ -135,6 +141,14 @@ func (s *UserSuite) Test_DeleteUserByID_UnknownUser() {
 	s.a.DeleteUserByID(s.ctx)
 
 	assert.Equal(s.T(), 404, s.recorder.Code)
+}
+
+func (s *UserSuite) Test_DeleteUserByID_ZeroID() {
+	s.notifiedDelete = false
+	s.ctx.Params = gin.Params{{Key: "id", Value: "0"}}
+	s.a.DeleteUserByID(s.ctx)
+	assert.Equal(s.T(), 404, s.recorder.Code)
+	assert.False(s.T(), s.notifiedDelete)
 }
 
 func (s *UserSuite) Test_DeleteUserByID() {
@@ -391,6 +405,14 @@ func (s *UserSuite) Test_UpdateUserByID_UnknownUser() {
 
 	s.a.UpdateUserByID(s.ctx)
 
+	assert.Equal(s.T(), 404, s.recorder.Code)
+}
+
+func (s *UserSuite) Test_UpdateUserByID_ZeroID() {
+	s.ctx.Params = gin.Params{{Key: "id", Value: "0"}}
+	s.ctx.Request = httptest.NewRequest("POST", "/user/0", strings.NewReader(`{"name": "tom", "admin": false}`))
+	s.ctx.Request.Header.Set("Content-Type", "application/json")
+	s.a.UpdateUserByID(s.ctx)
 	assert.Equal(s.T(), 404, s.recorder.Code)
 }
 
