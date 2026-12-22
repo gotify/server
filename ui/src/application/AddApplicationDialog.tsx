@@ -19,7 +19,8 @@ export const AddApplicationDialog = ({fClose, fOnSubmit}: IProps) => {
     const [description, setDescription] = useState('');
     const [defaultPriority, setDefaultPriority] = useState(0);
 
-    const submitEnabled = name.length !== 0;
+    const nameValid = name.length !== 0;
+    const submitEnabled = nameValid && !Number.isNaN(defaultPriority);
     const submitAndNext = async () => {
         const token = await fOnSubmit(name, description, defaultPriority);
         fClose(token);
@@ -64,7 +65,7 @@ export const AddApplicationDialog = ({fClose, fOnSubmit}: IProps) => {
             </DialogContent>
             <DialogActions>
                 <Button onClick={() => fClose(null)}>Cancel</Button>
-                <Tooltip title={submitEnabled ? '' : 'name is required'}>
+                <Tooltip title={nameValid ? '' : 'name is required'}>
                     <div>
                         <Button
                             className="create"

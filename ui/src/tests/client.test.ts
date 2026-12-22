@@ -44,6 +44,8 @@ const fillClientDialog =
         if (data.expiresAfter !== undefined) {
             const expiresSelector = $dialog.input('.expires-after');
             await clearField(page, expiresSelector);
+            // an invalid number must not be submittable
+            await page.waitForSelector($dialog.button(`${submit}:disabled`));
             await page.type(expiresSelector, data.expiresAfter.toString());
         }
         await page.click($dialog.button(submit));

@@ -107,6 +107,27 @@ describe('Application', () => {
         await waitforApp('desktop', 'kitchen_computer', 2)();
         await waitforApp('raspberry_pi', 'home_pi', 3)();
     });
+    it('disables create while the default priority is invalid', async () => {
+        await page.click('#create-app');
+        await page.waitForSelector($dialog.selector());
+        await page.type($dialog.input('.name'), 'invalid priority');
+        await clearField(page, $dialog.input('.priority'));
+        await page.waitForSelector($dialog.button('.create:disabled'));
+        await page.type($dialog.input('.priority'), '6');
+        await page.waitForSelector($dialog.button('.create:enabled'));
+        await page.keyboard.press('Escape');
+        await waitToDisappear(page, $dialog.selector());
+    });
+    it('disables update while the default priority is invalid', async () => {
+        await page.click($table.cell(1, Col.EditUpdate, '.edit'));
+        await page.waitForSelector($dialog.selector());
+        await clearField(page, $dialog.input('.priority'));
+        await page.waitForSelector($dialog.button('.update:disabled'));
+        await page.type($dialog.input('.priority'), '6');
+        await page.click($dialog.button('.update:enabled'));
+        await waitToDisappear(page, $dialog.selector());
+        await waitForExists(page, $table.cell(1, Col.DefaultPriority), '6');
+    });
     describe('security updates', () => {
         it('regenerates application token', async () => {
             await page.click($table.cell(1, Col.EditRegenerateToken, '.regenerate-token'));

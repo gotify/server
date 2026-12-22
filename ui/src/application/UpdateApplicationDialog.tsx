@@ -28,7 +28,8 @@ export const UpdateApplicationDialog = ({
     const [description, setDescription] = useState(initialDescription);
     const [defaultPriority, setDefaultPriority] = useState(initialDefaultPriority);
 
-    const submitEnabled = name.length !== 0;
+    const nameValid = name.length !== 0;
+    const submitEnabled = nameValid && !Number.isNaN(defaultPriority);
     const submitAndClose = async () => {
         await fOnSubmit(name, description, defaultPriority);
         fClose();
@@ -69,7 +70,7 @@ export const UpdateApplicationDialog = ({
             </DialogContent>
             <DialogActions>
                 <Button onClick={fClose}>Cancel</Button>
-                <Tooltip title={submitEnabled ? '' : 'name is required'}>
+                <Tooltip title={nameValid ? '' : 'name is required'}>
                     <div>
                         <Button
                             className="update"

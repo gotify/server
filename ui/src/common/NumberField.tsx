@@ -3,6 +3,7 @@ import React from 'react';
 
 export interface NumberFieldProps {
     value: number;
+    /** Called with NaN when the input isn't a valid number. */
     onChange: (value: number) => void;
 }
 
@@ -23,12 +24,8 @@ export const NumberField = ({
             onChange={(event) => {
                 setStringValue(event.target.value);
                 const i = parseInt(event.target.value, 10);
-                if (!Number.isNaN(i)) {
-                    onChange(i);
-                    setError('');
-                } else {
-                    setError('Invalid number');
-                }
+                onChange(i);
+                setError(Number.isNaN(i) ? 'Invalid number' : '');
             }}
             {...props}
         />
