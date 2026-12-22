@@ -1,6 +1,7 @@
 import Notify from 'notifyjs';
 import removeMarkdown from 'remove-markdown';
 import {IMessage} from '../types';
+import {contentType, RenderMode} from '../message/extras';
 
 export function mayAllowPermission(): boolean {
     return Notify.needsPermission && Notify.isSupported() && Notification.permission !== 'denied';
@@ -17,7 +18,10 @@ export function requestPermission() {
 
 export function notifyNewMessage(msg: IMessage) {
     const notify = new Notify(msg.title, {
-        body: removeMarkdown(msg.message),
+        body:
+            contentType(msg.extras) === RenderMode.Markdown
+                ? removeMarkdown(msg.message)
+                : msg.message,
         icon: msg.image,
         silent: true,
         notifyClick: closeAndFocus,
