@@ -61,7 +61,7 @@ type CreateUserExternal struct {
 	//
 	// required: true
 	// example: true
-	Admin bool `json:"admin" form:"admin" query:"admin"`
+	Admin *bool `binding:"required" json:"admin" form:"admin" query:"admin"`
 	// The user password. For login.
 	//
 	// required: true
@@ -84,7 +84,7 @@ type UpdateUserExternal struct {
 	//
 	// required: true
 	// example: true
-	Admin bool `json:"admin" form:"admin" query:"admin"`
+	Admin *bool `binding:"required" json:"admin" form:"admin" query:"admin"`
 	// The user password. For login. Empty for using old password
 	//
 	// example: nrocinu
