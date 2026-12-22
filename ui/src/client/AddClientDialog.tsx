@@ -16,7 +16,8 @@ interface IProps {
 const AddClientDialog = ({fClose, fOnSubmit}: IProps) => {
     const [name, setName] = useState('');
     const [expiresAfter, setExpiresAfter] = useState(0);
-    const submitEnabled = name.length !== 0;
+    const nameValid = name.length !== 0;
+    const submitEnabled = nameValid && !Number.isNaN(expiresAfter);
     const submitAndNext = async () => {
         const token = await fOnSubmit(name, Math.max(0, expiresAfter));
         fClose(token);
@@ -51,7 +52,7 @@ const AddClientDialog = ({fClose, fOnSubmit}: IProps) => {
             </DialogContent>
             <DialogActions>
                 <Button onClick={() => fClose(null)}>Cancel</Button>
-                <Tooltip placement={'bottom-start'} title={submitEnabled ? '' : 'name is required'}>
+                <Tooltip placement={'bottom-start'} title={nameValid ? '' : 'name is required'}>
                     <div>
                         <Button
                             className="create"

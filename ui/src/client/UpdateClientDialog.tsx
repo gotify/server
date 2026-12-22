@@ -25,7 +25,8 @@ const UpdateClientDialog = ({
     const [name, setName] = useState(initialName);
     const [expiresAfter, setExpiresAfter] = useState(initialExpiresAfterInactivitySeconds);
 
-    const submitEnabled = name.length !== 0;
+    const nameValid = name.length !== 0;
+    const submitEnabled = nameValid && !Number.isNaN(expiresAfter);
     const submitAndClose = async () => {
         await fOnSubmit(name, Math.max(0, expiresAfter));
         fClose();
@@ -60,7 +61,7 @@ const UpdateClientDialog = ({
             </DialogContent>
             <DialogActions>
                 <Button onClick={fClose}>Cancel</Button>
-                <Tooltip title={submitEnabled ? '' : 'name is required'}>
+                <Tooltip title={nameValid ? '' : 'name is required'}>
                     <div>
                         <Button
                             className="update"

@@ -21,7 +21,8 @@ export const PushMessageDialog = ({appName, defaultPriority, fClose, fOnSubmit}:
     const [message, setMessage] = useState('');
     const [priority, setPriority] = useState(defaultPriority);
 
-    const submitEnabled = message.trim().length !== 0;
+    const messageValid = message.trim().length !== 0;
+    const submitEnabled = messageValid && !Number.isNaN(priority);
     const submitAndClose = async () => {
         await fOnSubmit(message, title, priority);
         fClose();
@@ -71,7 +72,7 @@ export const PushMessageDialog = ({appName, defaultPriority, fClose, fOnSubmit}:
             </DialogContent>
             <DialogActions>
                 <Button onClick={fClose}>Cancel</Button>
-                <Tooltip title={submitEnabled ? '' : 'message is required'}>
+                <Tooltip title={messageValid ? '' : 'message is required'}>
                     <div>
                         <Button
                             className="send"

@@ -109,6 +109,7 @@ describe('Messages', () => {
         await page.type('#push-message-dialog .title input', 'UI Test');
         await page.type('#push-message-dialog .message textarea', 'Hello from UI');
         await clearField(page, '#push-message-dialog .priority input');
+        await page.waitForSelector('#push-message-dialog .send:disabled');
         await page.type('#push-message-dialog .priority input', '2');
         await page.click('#push-message-dialog .send');
         await waitToDisappear(page, '#push-message-dialog');
