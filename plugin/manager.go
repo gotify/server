@@ -386,7 +386,7 @@ func (m *Manager) initializeConfigurerForSingleUserPlugin(instance compat.Plugin
 			Msg("Plugin failed to initialize because it rejected the current config. It might be outdated. A default config is used and the user would need to enable it again.")
 		newConf := bytes.NewBufferString("# Plugin initialization failed because it rejected the current config. It might be outdated.\r\n# A default plugin configuration is used:\r\n")
 
-		d, _ := yaml.Marshal(c)
+		d, _ := yaml.Marshal(instance.DefaultConfig())
 		newConf.Write(d)
 		newConf.WriteString("\r\n")
 
