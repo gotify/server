@@ -40,7 +40,8 @@ type ClientParams struct {
 	// example: My Client
 	Name string `form:"name" query:"name" json:"name" binding:"required"`
 	// The number of seconds of inactivity after which the client is removed.
-	// 0 (or omitted) means the client never expires.
+	// 0 means the client never expires. If omitted, a new client never expires
+	// and an updated client keeps its current value.
 	//
 	// example: 2592000
 	ExpiresAfterInactivitySeconds *uint `form:"expiresAfterInactivitySeconds" query:"expiresAfterInactivitySeconds" json:"expiresAfterInactivitySeconds"`

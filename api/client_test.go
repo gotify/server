@@ -236,6 +236,22 @@ func (s *ClientSuite) Test_UpdateClient_updatesExpiresAfterInactivitySeconds() {
 	}
 }
 
+func (s *ClientSuite) Test_UpdateClient_keepsOmittedExpiresAfterInactivitySeconds() {
+	s.db.User(5)
+	assert.NoError(s.T(), s.db.CreateClient(&model.Client{ID: 1, UserID: 5, Name: "phone", ExpiresAfterInactivitySeconds: 3600}))
+
+	test.WithUser(s.ctx, 5)
+	s.withFormData("name=firefox")
+	s.ctx.Params = gin.Params{{Key: "id", Value: "1"}}
+	s.a.UpdateClient(s.ctx)
+
+	assert.Equal(s.T(), 200, s.recorder.Code)
+	if client, err := s.db.GetClientByID(1); assert.NoError(s.T(), err) {
+		assert.Equal(s.T(), "firefox", client.Name)
+		assert.Equal(s.T(), uint(3600), client.ExpiresAfterInactivitySeconds)
+	}
+}
+
 func (s *ClientSuite) Test_UpdateClient_expectSuccess() {
 	firstClientTokenPublic, _ := generateClientToken()
 	s.db.User(5).ClientWithToken(1, firstClientTokenPublic)
