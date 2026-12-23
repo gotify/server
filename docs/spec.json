@@ -2787,7 +2787,7 @@
       ],
       "properties": {
         "expiresAfterInactivitySeconds": {
-          "description": "The number of seconds of inactivity after which the client is removed.\n0 (or omitted) means the client never expires.",
+          "description": "The number of seconds of inactivity after which the client is removed.\n0 means the client never expires. If omitted, a new client never expires\nand an updated client keeps its current value.",
           "type": "integer",
           "format": "int64",
           "x-go-name": "ExpiresAfterInactivitySeconds",
