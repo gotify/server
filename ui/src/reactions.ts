@@ -22,7 +22,10 @@ export const registerReactions = (stores: StoreMapping) => {
         stores.wsStore.listen((message) => {
             stores.appStore.refreshIfMissing(message.appid);
             stores.messagesStore.publishSingleMessage(message);
-            Notifications.notifyNewMessage(message);
+            Notifications.notifyNewMessage({
+                ...message,
+                image: stores.appStore.getByIDOrUndefined(message.appid)?.image,
+            });
             if (message.priority >= 4 && Date.now() > lastAudio + AUDIO_REPEAT_DELAY) {
                 lastAudio = Date.now();
 
