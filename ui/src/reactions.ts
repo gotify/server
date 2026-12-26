@@ -6,6 +6,8 @@ const AUDIO_REPEAT_DELAY = 1000;
 
 export const registerReactions = (stores: StoreMapping) => {
     window.addEventListener('pagehide', stores.messagesStore.executePendingDeletes);
+    // Firefox aborts scripts in pagehide when closing the tab ends its content process.
+    window.addEventListener('beforeunload', stores.messagesStore.executePendingDeletes);
 
     const clearAll = () => {
         stores.messagesStore.clearAll();

@@ -1,5 +1,5 @@
 // todo before all tests jest start puppeteer
-import {Page} from 'puppeteer';
+import {HTTPRequest, Page} from 'puppeteer';
 import {newTest, GotifyTest} from './setup';
 import {
     clearField,
@@ -317,6 +317,33 @@ describe('Messages', () => {
         const logo = await page.waitForSelector('#messages .message img[alt="Monitoring logo"]');
         const src = await logo!.evaluate((img) => img.getAttribute('src'));
         expect(src).toMatch(/static\/defaultapp\.png$/);
+    });
+    describe('leaving the page while undo is shown', () => {
+        const leave = async (events: string[]) => {
+            await createMessage(windows1, windowsServerToken);
+            await page.reload();
+            await waitForExists(page, '.message .title', windows1.title);
+            const deletes: HTTPRequest[] = [];
+            page.on('request', (req) => req.method() === 'DELETE' && deletes.push(req));
+            await page.click('#messages .message .delete');
+            // must be shorter than the time undo is shown
+            const deleted = page.waitForResponse((r) => r.request().method() === 'DELETE', {
+                timeout: 3000,
+            });
+            await page.evaluate(
+                (names) => names.forEach((name) => window.dispatchEvent(new Event(name))),
+                events
+            );
+            expect((await deleted).status()).toBe(200);
+            await waitToDisappear(page, '#notistack-snackbar');
+            return deletes.length;
+        };
+        it('deletes the message on beforeunload', async () => {
+            expect(await leave(['beforeunload'])).toBe(1);
+        });
+        it('sends only one request on beforeunload and pagehide', async () => {
+            expect(await leave(['beforeunload', 'pagehide'])).toBe(1);
+        });
     });
     it('does logout', async () => await auth.logout(page));
 });

@@ -32,6 +32,7 @@ interface PendingDelete {
 export class MessagesStore {
     @observable private accessor state: Record<string, MessagesState> = {};
     @observable private accessor pendingDeletes: Map<number, PendingDelete> = observable.map();
+    private readonly deleting = new Set<number>();
 
     public constructor(
         private readonly appStore: BaseStore<IApplication>,
@@ -122,17 +123,22 @@ export class MessagesStore {
 
     @action
     public removeSingle = async (message: IMessage) => {
-        if (!this.pendingDeletes.has(message.id)) {
+        if (!this.pendingDeletes.has(message.id) || this.deleting.has(message.id)) {
             return;
         }
 
-        await axios.delete(config.get('url') + 'message/' + message.id, {
-            adapter: 'fetch',
-            fetchOptions: {keepalive: true},
-        });
-        this.removeFromList(this.stateOf(AllMessages).messages, message);
-        this.removeFromList(this.stateOf(message.appid).messages, message);
-        this.cancelPendingDelete(message);
+        this.deleting.add(message.id);
+        try {
+            await axios.delete(config.get('url') + 'message/' + message.id, {
+                adapter: 'fetch',
+                fetchOptions: {keepalive: true},
+            });
+            this.removeFromList(this.stateOf(AllMessages).messages, message);
+            this.removeFromList(this.stateOf(message.appid).messages, message);
+            this.cancelPendingDelete(message);
+        } finally {
+            this.deleting.delete(message.id);
+        }
     };
 
     public sendMessage = async (
