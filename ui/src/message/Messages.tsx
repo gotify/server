@@ -15,6 +15,7 @@ import {PushMessageDialog} from './PushMessageDialog';
 import {enqueueSnackbar} from 'notistack';
 
 const UndoAutoHideMs = 5000;
+const localStorageAbsoluteTimeKey = 'gotify-absolute-time';
 
 const Messages = observer(() => {
     const {id} = useParams<{id: string}>();
@@ -23,6 +24,9 @@ const Messages = observer(() => {
     const [deleteAll, setDeleteAll] = React.useState(false);
     const [pushMessageOpen, setPushMessageOpen] = React.useState(false);
     const [isLoadingMore, setLoadingMore] = React.useState(false);
+    const [absoluteTime, setAbsoluteTime] = React.useState(
+        () => localStorage.getItem(localStorageAbsoluteTimeKey) === 'true'
+    );
     const {messagesStore, appStore} = useStores();
     const messages = messagesStore.get(appId);
     const hasMore = messagesStore.canLoadMore(appId);
@@ -30,6 +34,11 @@ const Messages = observer(() => {
     const hasMessages = messages.length !== 0;
     const expandedState = React.useRef<Record<number, boolean>>({});
     const app = appId === -1 ? undefined : appStore.getByIDOrUndefined(appId);
+
+    const toggleTime = () => {
+        setAbsoluteTime(!absoluteTime);
+        localStorage.setItem(localStorageAbsoluteTimeKey, String(!absoluteTime));
+    };
 
     const deleteMessage = (message: IMessage) => {
         const key = enqueueSnackbar({
@@ -70,6 +79,8 @@ const Messages = observer(() => {
             image={message.image}
             extras={message.extras}
             priority={message.priority}
+            absoluteTime={absoluteTime}
+            onToggleTime={toggleTime}
         />
     );
 

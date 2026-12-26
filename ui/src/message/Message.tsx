@@ -1,4 +1,4 @@
-import {Button, Theme, useMediaQuery, useTheme} from '@mui/material';
+import {Button, ButtonBase, Theme, useMediaQuery, useTheme} from '@mui/material';
 import IconButton from '@mui/material/IconButton';
 import {makeStyles} from 'tss-react/mui';
 import Typography from '@mui/material/Typography';
@@ -121,6 +121,8 @@ interface IProps {
     extras?: IMessageExtras;
     expanded: boolean;
     onExpand: (expand: boolean) => void;
+    absoluteTime: boolean;
+    onToggleTime: VoidFunction;
 }
 
 const priorityColor = (priority: number) => {
@@ -144,6 +146,8 @@ const Message = ({
     appName,
     onExpand,
     expanded: initialExpanded,
+    absoluteTime,
+    onToggleTime,
 }: IProps) => {
     const theme = useTheme();
     const contentRef = React.useRef<HTMLDivElement | null>(null);
@@ -172,6 +176,19 @@ const Message = ({
 
     const togglePreviewHeight = () => setExpanded((b) => !b);
 
+    const relativeFormatter = smallHeader ? TimeAgoFormatter.long : TimeAgoFormatter.narrow;
+    const time = (
+        <ButtonBase
+            focusRipple
+            onClick={onToggleTime}
+            sx={{typography: 'body1', userSelect: 'text'}}>
+            <TimeAgo
+                date={date}
+                formatter={absoluteTime ? TimeAgoFormatter.absolute : relativeFormatter}
+            />
+        </ButtonBase>
+    );
+
     const renderContent = () => {
         switch (contentType(extras)) {
             case RenderMode.Markdown:
@@ -197,7 +214,7 @@ const Message = ({
                         title={title}
                         appName={appName}
                         image={image}
-                        date={date}
+                        time={time}
                     />
                 ) : (
                     <HeaderWide
@@ -205,7 +222,7 @@ const Message = ({
                         title={title}
                         appName={appName}
                         image={image}
-                        date={date}
+                        time={time}
                     />
                 )}
 
@@ -240,10 +257,10 @@ const Message = ({
 const HeaderWide = ({
     appName,
     image,
-    date,
+    time,
     fDelete,
     title,
-}: Pick<IProps, 'appName' | 'image' | 'fDelete' | 'date' | 'title'>) => {
+}: Pick<IProps, 'appName' | 'image' | 'fDelete' | 'title'> & {time: React.ReactNode}) => {
     const {classes} = useStyles();
 
     return (
@@ -268,7 +285,7 @@ const HeaderWide = ({
                 </Typography>
             </div>
             <Typography variant="body1" className={classes.date}>
-                <TimeAgo date={date} formatter={TimeAgoFormatter.narrow} />
+                {time}
             </Typography>
             <IconButton
                 onClick={fDelete}
@@ -283,10 +300,10 @@ const HeaderWide = ({
 const HeaderSmall = ({
     appName,
     image,
-    date,
+    time,
     fDelete,
     title,
-}: Pick<IProps, 'appName' | 'image' | 'fDelete' | 'date' | 'title'>) => {
+}: Pick<IProps, 'appName' | 'image' | 'fDelete' | 'title'> & {time: React.ReactNode}) => {
     const {classes} = useStyles();
 
     return (
@@ -299,7 +316,7 @@ const HeaderSmall = ({
                     {appName}
                 </Typography>
                 <Typography variant="body1" className={classes.date}>
-                    <TimeAgo date={date} formatter={TimeAgoFormatter.long} />
+                    {time}
                 </Typography>
             </div>
             <div style={{display: 'flex', alignItems: 'end', flexDirection: 'column'}}>
