@@ -318,5 +318,25 @@ describe('Messages', () => {
         const src = await logo!.evaluate((img) => img.getAttribute('src'));
         expect(src).toMatch(/static\/defaultapp\.png$/);
     });
+    it('toggles the time of all messages between relative and absolute', async () => {
+        const relative = /^now$| ago$/;
+        const absolute = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+        const expectTimes = async (format: RegExp) => {
+            await waitForCount(page, '#messages .message', 2);
+            const times = await page.$$eval('#messages .message time', (elements) =>
+                elements.map((element) => element.textContent)
+            );
+            expect(times).toEqual([expect.stringMatching(format), expect.stringMatching(format)]);
+        };
+
+        await expectTimes(relative);
+        await page.click('#messages .message time');
+        await expectTimes(absolute);
+        await page.reload();
+        await expectTimes(absolute);
+        await page.focus('#messages .message button:has(time)');
+        await page.keyboard.press('Enter');
+        await expectTimes(relative);
+    });
     it('does logout', async () => await auth.logout(page));
 });
