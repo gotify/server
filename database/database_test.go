@@ -40,6 +40,18 @@ func (s *DatabaseSuite) AfterTest(suiteName, testName string) {
 	assert.Nil(s.T(), s.tmpDir.Clean())
 }
 
+func TestWithDefaultSqliteSync(t *testing.T) {
+	assert.Equal(t, "data/gotify.db?_sync=EXTRA", withDefaultSqliteSync("data/gotify.db"))
+	assert.Equal(t, ":memory:?_sync=EXTRA", withDefaultSqliteSync(":memory:"))
+	assert.Equal(t, "data/gotify.db?cache=shared&_sync=EXTRA", withDefaultSqliteSync("data/gotify.db?cache=shared"))
+	assert.Equal(t, "data/gotify.db?_sync=NORMAL", withDefaultSqliteSync("data/gotify.db?_sync=NORMAL"))
+	assert.Equal(t, "data/gotify.db?cache=shared&_sync=FULL", withDefaultSqliteSync("data/gotify.db?cache=shared&_sync=FULL"))
+	assert.Equal(t, "file:data/gotify.db?_sync=EXTRA", withDefaultSqliteSync("file:data/gotify.db"))
+	assert.Equal(t, "file:data/gotify.db?mode=rwc&_sync=EXTRA", withDefaultSqliteSync("file:data/gotify.db?mode=rwc"))
+	assert.Equal(t, "file::memory:?cache=shared&_sync=EXTRA", withDefaultSqliteSync("file::memory:?cache=shared"))
+	assert.Equal(t, "file:data/gotify.db?mode=rwc&_sync=OFF", withDefaultSqliteSync("file:data/gotify.db?mode=rwc&_sync=OFF"))
+}
+
 func TestInvalidDialect(t *testing.T) {
 	tmpDir := test.NewTmpDir("gotify_testinvaliddialect")
 	defer tmpDir.Clean()

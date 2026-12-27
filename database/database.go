@@ -4,8 +4,10 @@ import (
 	"database/sql"
 	"errors"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/gotify/server/v3/auth/password"
@@ -55,7 +57,7 @@ func New(dialect, connection, defaultUser, defaultPass string, strength int, cre
 	case "postgres":
 		db, err = gorm.Open(postgres.Open(connection), gormConfig)
 	case "sqlite3":
-		db, err = gorm.Open(sqlite.Open(connection), gormConfig)
+		db, err = gorm.Open(sqlite.Open(withDefaultSqliteSync(connection)), gormConfig)
 	}
 
 	if err != nil {
@@ -162,6 +164,39 @@ func fillMissingSortKeys(db *gorm.DB) error {
 		app.SortKey = sortKey
 	}
 	return db.Save(apps).Error
+}
+
+// withDefaultSqliteSync makes a power cut durable for the default rollback
+// journal. mattn/go-sqlite3 uses synchronous=NORMAL, which does not fsync the
+// directory after the journal is deleted, so a crash can replay a leftover
+// journal and undo a commit the API already acknowledged. EXTRA syncs that
+// directory while leaving the journal mode alone. An explicit _sync is kept.
+func withDefaultSqliteSync(connection string) string {
+	if sqliteSyncParamSet(connection) {
+		return connection
+	}
+	sep := "?"
+	if _, query, ok := strings.Cut(connection, "?"); ok && query != "" {
+		sep = "&"
+	}
+	return connection + sep + "_sync=EXTRA"
+}
+
+func sqliteSyncParamSet(connection string) bool {
+	query := ""
+	if strings.HasPrefix(connection, "file:") {
+		if i := strings.Index(connection, "?"); i >= 0 {
+			query = connection[i+1:]
+		}
+	} else if i := strings.Index(connection, "?"); i >= 0 {
+		query = connection[i+1:]
+	}
+	values, err := url.ParseQuery(query)
+	if err != nil {
+		return strings.Contains(strings.ToLower(query), "_sync=")
+	}
+	_, ok := values["_sync"]
+	return ok
 }
 
 func createDirectoryIfSqlite(dialect, connection string) {
