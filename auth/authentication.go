@@ -225,7 +225,7 @@ func (a *Auth) handleClient(checks ...func(*model.Client) (authState, error)) fu
 		RegisterClient(ctx, client)
 
 		now := timeNow()
-		if client.LastUsed == nil || client.LastUsed.Add(5*time.Minute).Before(now) {
+		if client.LastUsed == nil || client.LastUsed.Add(lastUsedRefreshInterval(client)).Before(now) {
 			if err := a.DB.UpdateClientTokensLastUsedAndExpiresAt([]string{client.Token}, &now); err != nil {
 				return authStateSkip, err
 			}
@@ -242,6 +242,24 @@ func (a *Auth) handleClient(checks ...func(*model.Client) (authState, error)) fu
 
 		return authStateOk, nil
 	}
+}
+
+// maxLastUsedRefreshInterval is the default minimum time between LastUsed writes.
+const maxLastUsedRefreshInterval = 5 * time.Minute
+
+// inactivityRefreshDivisor bounds how stale a client's ExpiresAt may become to
+// a fraction of its inactivity timeout (1/divisor).
+const inactivityRefreshDivisor = 10
+
+// lastUsedRefreshInterval limits how often LastUsed/ExpiresAt are written. For
+// clients with an inactivity timeout it is at most 1/inactivityRefreshDivisor
+// of that timeout, so the stored expiry never lags far behind real activity.
+func lastUsedRefreshInterval(client *model.Client) time.Duration {
+	timeout := time.Duration(client.ExpiresAfterInactivitySeconds) * time.Second
+	if timeout <= 0 {
+		return maxLastUsedRefreshInterval
+	}
+	return min(maxLastUsedRefreshInterval, timeout/inactivityRefreshDivisor)
 }
 
 func (a *Auth) clientByToken(token string) (*model.Client, error) {
