@@ -513,3 +513,18 @@ func (s *AuthenticationSuite) TestEnhancedTokenInvalidSignature() {
 	ctx := s.assertCookieRequest(token, s.auth.OptionalClientCookie, 200)
 	assert.Nil(s.T(), GetClient(ctx))
 }
+
+func (s *AuthenticationSuite) TestShortInactivityTimeoutStaysAliveWhileActive() {
+	origTimeNow, origDBNow := timeNow, s.DB.DB.NowFunc
+	defer func() { timeNow, s.DB.DB.NowFunc = origTimeNow, origDBNow }()
+
+	start := time.Now()
+	s.DB.CreateClient(&model.Client{Token: "clienttoken_short", Name: "short", UserID: 1, CreatedAt: start, ExpiresAfterInactivitySeconds: 60})
+
+	for tick := 0; tick <= 9; tick++ {
+		current := start.Add(time.Duration(tick) * 10 * time.Second)
+		timeNow = func() time.Time { return current }
+		s.DB.DB.NowFunc = timeNow
+		s.assertHeaderRequest("X-Gotify-Key", "clienttoken_short", s.auth.RequireClient, 200)
+	}
+}

@@ -225,7 +225,7 @@ func (a *Auth) handleClient(checks ...func(*model.Client) (authState, error)) fu
 		RegisterClient(ctx, client)
 
 		now := timeNow()
-		if client.LastUsed == nil || client.LastUsed.Add(5*time.Minute).Before(now) {
+		if client.LastUsed == nil || client.LastUsed.Add(lastUsedRefreshInterval(client)).Before(now) {
 			if err := a.DB.UpdateClientTokensLastUsedAndExpiresAt([]string{client.Token}, &now); err != nil {
 				return authStateSkip, err
 			}
@@ -242,6 +242,16 @@ func (a *Auth) handleClient(checks ...func(*model.Client) (authState, error)) fu
 
 		return authStateOk, nil
 	}
+}
+
+// lastUsedRefreshInterval limits how often LastUsed is written. It is shortened
+// for clients with a short inactivity timeout so active clients do not expire.
+func lastUsedRefreshInterval(client *model.Client) time.Duration {
+	interval := 5 * time.Minute
+	if timeout := time.Duration(client.ExpiresAfterInactivitySeconds) * time.Second; timeout > 0 && timeout/2 < interval {
+		interval = timeout / 2
+	}
+	return interval
 }
 
 func (a *Auth) clientByToken(token string) (*model.Client, error) {
