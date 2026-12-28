@@ -517,14 +517,46 @@ func (s *AuthenticationSuite) TestEnhancedTokenInvalidSignature() {
 func (s *AuthenticationSuite) TestShortInactivityTimeoutStaysAliveWhileActive() {
 	origTimeNow, origDBNow := timeNow, s.DB.DB.NowFunc
 	defer func() { timeNow, s.DB.DB.NowFunc = origTimeNow, origDBNow }()
+	setNow := func(t time.Time) {
+		timeNow = func() time.Time { return t }
+		s.DB.DB.NowFunc = timeNow
+	}
 
 	start := time.Now()
 	s.DB.CreateClient(&model.Client{Token: "clienttoken_short", Name: "short", UserID: 1, CreatedAt: start, ExpiresAfterInactivitySeconds: 60})
+	s.DB.CreateClient(&model.Client{Token: "clienttoken_long", Name: "long", UserID: 1, CreatedAt: start, ExpiresAfterInactivitySeconds: 3600})
 
+	// An active client is refreshed often enough to never expire.
 	for tick := 0; tick <= 9; tick++ {
-		current := start.Add(time.Duration(tick) * 10 * time.Second)
-		timeNow = func() time.Time { return current }
-		s.DB.DB.NowFunc = timeNow
+		setNow(start.Add(time.Duration(tick) * 10 * time.Second))
 		s.assertHeaderRequest("X-Gotify-Key", "clienttoken_short", s.auth.RequireClient, 200)
 	}
+	last := start.Add(90 * time.Second)
+	short, err := s.DB.GetClientByToken("clienttoken_short")
+	require.NoError(s.T(), err)
+	require.NotNil(s.T(), short.LastUsed)
+	assert.True(s.T(), last.Equal(*short.LastUsed))
+	assert.True(s.T(), last.Add(60*time.Second).Equal(*short.ExpiresAt))
+
+	// Requests within the refresh interval do not write again.
+	setNow(last.Add(3 * time.Second))
+	s.assertHeaderRequest("X-Gotify-Key", "clienttoken_short", s.auth.RequireClient, 200)
+	short, _ = s.DB.GetClientByToken("clienttoken_short")
+	assert.True(s.T(), last.Equal(*short.LastUsed))
+
+	// An idle client still expires.
+	setNow(last.Add(61 * time.Second))
+	s.assertHeaderRequest("X-Gotify-Key", "clienttoken_short", s.auth.RequireClient, 401)
+
+	// Clients with a long timeout keep the default five minute throttle.
+	setNow(start)
+	s.assertHeaderRequest("X-Gotify-Key", "clienttoken_long", s.auth.RequireClient, 200)
+	setNow(start.Add(4 * time.Minute))
+	s.assertHeaderRequest("X-Gotify-Key", "clienttoken_long", s.auth.RequireClient, 200)
+	long, _ := s.DB.GetClientByToken("clienttoken_long")
+	assert.True(s.T(), start.Equal(*long.LastUsed))
+	setNow(start.Add(6 * time.Minute))
+	s.assertHeaderRequest("X-Gotify-Key", "clienttoken_long", s.auth.RequireClient, 200)
+	long, _ = s.DB.GetClientByToken("clienttoken_long")
+	assert.True(s.T(), start.Add(6*time.Minute).Equal(*long.LastUsed))
 }
