@@ -33,8 +33,10 @@ type Database interface {
 	GetPluginConfByToken(token string) (*model.PluginConf, error)
 	GetUserByID(id uint) (*model.User, error)
 	CreateApplication(application *model.Application) error
+	CreateApplicationForPlugin(application *model.Application, conf *model.PluginConf) error
 	UpdateApplication(app *model.Application) error
 	GetApplicationsByUser(userID uint) ([]*model.Application, error)
+	GetApplicationByID(id uint) (*model.Application, error)
 	GetApplicationByToken(token string) (*model.Application, error)
 }
 
@@ -322,22 +324,21 @@ func (m *Manager) initializeSingleUserPlugin(userCtx compat.UserContext, p compa
 		}
 	}
 
-	m.instances[pluginConf.ID] = instance
-
 	if compat.HasSupport(instance, compat.Messenger) {
-		if pluginConf.ApplicationID == 0 {
-			// The Messenger capability was added after this plugin was first
-			// initialized for the user, so no internal application exists yet.
-			// Create one now, otherwise messages would be stored with
-			// application_id = 0 and become orphaned (not shown, not deletable).
-			app, err := m.createInternalApplication(info, userID)
+		var app *model.Application
+		if pluginConf.ApplicationID != 0 {
+			app, err = m.db.GetApplicationByID(pluginConf.ApplicationID)
 			if err != nil {
 				return err
 			}
-			pluginConf.ApplicationID = app.ID
-			if err := m.db.UpdatePluginConf(pluginConf); err != nil {
+		}
+		if app == nil {
+			// Messenger was added later, or its associated application was removed.
+			app := newInternalApplication(info, userID)
+			if err := m.db.CreateApplicationForPlugin(app, pluginConf); err != nil {
 				return err
 			}
+			pluginConf.ApplicationID = app.ID
 		}
 		instance.SetMessageHandler(redirectToChannel{
 			ApplicationID: pluginConf.ApplicationID,
@@ -345,6 +346,7 @@ func (m *Manager) initializeSingleUserPlugin(userCtx compat.UserContext, p compa
 			Messages:      m.messages,
 		})
 	}
+	m.instances[pluginConf.ID] = instance
 	if compat.HasSupport(instance, compat.Storager) {
 		instance.SetStorageHandler(dbStorageHandler{pluginConf.ID, m.db})
 	}
@@ -430,16 +432,20 @@ func (m *Manager) createPluginConf(instance compat.PluginInstance, info compat.I
 // createInternalApplication creates the auto generated internal application a
 // Messenger plugin uses to publish its messages.
 func (m *Manager) createInternalApplication(info compat.Info, userID uint) (*model.Application, error) {
+	app := newInternalApplication(info, userID)
+	if err := m.db.CreateApplication(app); err != nil {
+		return nil, err
+	}
+	return app, nil
+}
+
+func newInternalApplication(info compat.Info, userID uint) *model.Application {
 	tokenPublic, _ := auth.GenerateApplicationToken()
-	app := &model.Application{
+	return &model.Application{
 		Token:       tokenPublic,
 		Name:        info.String(),
 		UserID:      userID,
 		Internal:    true,
 		Description: fmt.Sprintf("auto generated application for %s", info.ModulePath),
 	}
-	if err := m.db.CreateApplication(app); err != nil {
-		return nil, err
-	}
-	return app, nil
 }
