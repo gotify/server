@@ -46,6 +46,24 @@ func (d *GormDatabase) CreatePluginConf(p *model.PluginConf) error {
 	return d.DB.Create(p).Error
 }
 
+// CreateApplicationForPlugin atomically creates an application and associates it with a plugin.
+func (d *GormDatabase) CreateApplicationForPlugin(app *model.Application, conf *model.PluginConf) error {
+	return d.DB.Transaction(func(tx *gorm.DB) error {
+		db := &GormDatabase{DB: tx}
+		if err := db.CreateApplication(app); err != nil {
+			return err
+		}
+		result := tx.Model(&model.PluginConf{}).Where("id = ?", conf.ID).Update("application_id", app.ID)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		return nil
+	})
+}
+
 // GetPluginConfByToken gets plugin configuration by plugin token.
 func (d *GormDatabase) GetPluginConfByToken(token string) (*model.PluginConf, error) {
 	plugin := new(model.PluginConf)

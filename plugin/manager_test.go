@@ -500,6 +500,16 @@ func (d *failingDB) UpdatePluginConf(conf *model.PluginConf) error {
 	return d.Database.UpdatePluginConf(conf)
 }
 
+func (d *failingDB) CreateApplicationForPlugin(app *model.Application, conf *model.PluginConf) error {
+	if d.failCreateApplication != nil {
+		return d.failCreateApplication
+	}
+	if d.failUpdatePluginConf != nil {
+		return d.failUpdatePluginConf
+	}
+	return d.Database.CreateApplicationForPlugin(app, conf)
+}
+
 func seedMessengerConfWithoutApplication(t *testing.T, db Database) {
 	t.Helper()
 	assert.NoError(t, db.CreatePluginConf(&model.PluginConf{
