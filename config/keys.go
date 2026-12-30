@@ -27,6 +27,7 @@ const (
 	EnvServerMaxBodyBytes               = "GOTIFY_SERVER_MAX_BODY_BYTES"
 	EnvDatabaseDialect                  = "GOTIFY_DATABASE_DIALECT"
 	EnvDatabaseConnection               = "GOTIFY_DATABASE_CONNECTION"
+	EnvMessageRetentionDays             = "GOTIFY_MESSAGE_RETENTION_DAYS"
 	EnvDefaultUserName                  = "GOTIFY_DEFAULTUSER_NAME"
 	EnvDefaultUserPass                  = "GOTIFY_DEFAULTUSER_PASS"
 	EnvPassStrength                     = "GOTIFY_PASSSTRENGTH"

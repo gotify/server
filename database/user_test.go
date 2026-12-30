@@ -114,7 +114,12 @@ func (s *DatabaseSuite) TestDeleteUserDeletesApplicationsAndClientsAndPluginConf
 	require.NoError(s.T(), s.db.CreateClient(&model.Client{ID: 20000, Token: "clienttoken2", UserID: 20}))
 	require.NoError(s.T(), s.db.CreatePluginConf(&model.PluginConf{ID: 2000, Token: "plugintoken2", UserID: 20}))
 
+	require.NoError(s.T(), s.db.CreateMessage(&model.Message{ID: 1001, ApplicationID: 100}))
+	require.NoError(s.T(), s.db.DeleteMessageByID(1001))
 	require.NoError(s.T(), s.db.DeleteUserByID(10))
+	var remaining int64
+	require.NoError(s.T(), s.db.DB.Unscoped().Model(&model.Message{}).Where("application_id = ?", 100).Count(&remaining).Error)
+	assert.Zero(s.T(), remaining)
 
 	app, err := s.db.GetApplicationByToken("apptoken")
 	require.NoError(s.T(), err)

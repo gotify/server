@@ -14,7 +14,8 @@ import {SnackReporter} from '../snack/SnackManager';
 import {IApplication, IMessage, IPagedMessages} from '../types';
 import {closeSnackbar, SnackbarKey} from 'notistack';
 
-const AllMessages = -1;
+export const AllMessages = -1;
+export const MessageHistory = -2;
 
 interface MessagesState {
     messages: IObservableArray<IMessage>;
@@ -89,13 +90,18 @@ export class MessagesStore {
     public removeByApp = async (appId: number) => {
         if (appId === AllMessages) {
             await axios.delete(config.get('url') + 'message');
-            this.snack('Deleted all messages');
+            this.snack('Moved all messages to History');
             this.clearAll();
         } else {
             await axios.delete(config.get('url') + 'application/' + appId + '/message');
-            this.snack(`Deleted all messages from ${this.appStore.getByID(appId).name}`);
+            this.snack(`Moved all messages from ${this.appStore.getByID(appId).name} to History`);
             this.clear(AllMessages);
             this.clear(appId);
+        }
+        for (const {message} of this.pendingDeletes.values()) {
+            if (appId === AllMessages || message.appid === appId) {
+                this.cancelPendingDelete(message);
+            }
         }
         await this.loadMore(appId);
     };
@@ -133,6 +139,43 @@ export class MessagesStore {
         this.removeFromList(this.stateOf(AllMessages).messages, message);
         this.removeFromList(this.stateOf(message.appid).messages, message);
         this.cancelPendingDelete(message);
+        if (this.state[MessageHistory]) {
+            await this.refreshHistory();
+        }
+    };
+
+    @action
+    public clearHistory = () => {
+        delete this.state[MessageHistory];
+    };
+
+    public refreshHistory = () => {
+        this.clearHistory();
+        return this.loadMore(MessageHistory);
+    };
+
+    public changeHistory = async (message: IMessage, operation: 'restore' | 'purge') => {
+        const url = config.get('url') + 'message/history/' + message.id;
+        try {
+            if (operation === 'restore') {
+                await axios.post(url + '/restore');
+                this.clear(AllMessages);
+                this.clear(message.appid);
+                this.snack('Message restored');
+            } else {
+                await axios.delete(url);
+                this.snack('Message permanently deleted');
+            }
+            this.removeFromList(this.stateOf(MessageHistory, false).messages, message);
+        } catch (error) {
+            // Other request failures are reported by the shared Axios interceptor.
+            if (axios.isAxiosError(error) && error.response?.status === 404) {
+                this.snack('This message is no longer in History.');
+                if (this.state[MessageHistory]) {
+                    await this.refreshHistory();
+                }
+            }
+        }
     };
 
     public sendMessage = async (
@@ -184,6 +227,9 @@ export class MessagesStore {
         appId: number,
         since: number
     ): Promise<AxiosResponse<IPagedMessages>> => {
+        if (appId === MessageHistory) {
+            return axios.get(config.get('url') + 'message/history?since=' + since);
+        }
         if (appId === AllMessages) {
             return axios.get(config.get('url') + 'message?since=' + since);
         } else {

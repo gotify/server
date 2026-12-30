@@ -19,6 +19,9 @@ type MessageDatabase interface {
 	GetMessagesByApplicationSince(appID uint, limit int, since uint) ([]*model.Message, error)
 	GetApplicationByID(id uint) (*model.Application, error)
 	GetMessagesByUserSince(userID uint, limit int, since uint) ([]*model.Message, error)
+	GetDeletedMessagesByUserSince(userID uint, limit int, since uint) ([]*model.Message, error)
+	RestoreMessage(userID, id uint) (bool, error)
+	PurgeMessage(userID, id uint) (bool, error)
 	DeleteMessageByID(id uint) error
 	GetMessageByID(id uint) (*model.Message, error)
 	DeleteMessagesByUser(userID uint) error
@@ -44,10 +47,10 @@ type pagingParams struct {
 	Since uint `form:"since" binding:"min=0"`
 }
 
-// GetMessages returns all messages from a user.
+// GetMessages returns active messages from a user.
 // swagger:operation GET /message message getMessages
 //
-// Return all messages.
+// Return active messages.
 //
 //	---
 //	produces: [application/json]
@@ -86,14 +89,160 @@ type pagingParams struct {
 //	    schema:
 //	        $ref: "#/definitions/Error"
 func (a *MessageAPI) GetMessages(ctx *gin.Context) {
+	listMessages(ctx, a.DB.GetMessagesByUserSince)
+}
+
+func listMessages(ctx *gin.Context, fetch func(uint, int, uint) ([]*model.Message, error)) {
 	userID := auth.GetUserID(ctx)
 	withPaging(ctx, func(params *pagingParams) {
 		// the +1 is used to check if there are more messages and will be removed on buildWithPaging
-		messages, err := a.DB.GetMessagesByUserSince(userID, params.Limit+1, params.Since)
+		messages, err := fetch(userID, params.Limit+1, params.Since)
 		if success := successOrAbort(ctx, 500, err); !success {
 			return
 		}
 		ctx.JSON(200, buildWithPaging(ctx, params, messages))
+	})
+}
+
+// GetMessageHistory returns the user's deleted messages.
+// swagger:operation GET /message/history message getMessageHistory
+//
+// Return deleted messages in descending message ID order. The server permanently removes expired history according to its retention setting (default 30 days).
+//
+//	---
+//	produces: [application/json]
+//	security: [clientTokenAuthorizationHeader: [], clientTokenHeader: [], clientTokenQuery: [], basicAuth: []]
+//	parameters:
+//	- name: limit
+//	  in: query
+//	  description: the maximal amount of messages to return
+//	  required: false
+//	  maximum: 200
+//	  minimum: 1
+//	  default: 100
+//	  type: integer
+//	- name: since
+//	  in: query
+//	  description: return all messages with an ID less than this value
+//	  minimum: 0
+//	  required: false
+//	  type: integer
+//	  format: int64
+//	responses:
+//	  200:
+//	    description: Ok
+//	    schema:
+//	        $ref: "#/definitions/PagedMessages"
+//	  400:
+//	    description: Bad Request
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  401:
+//	    description: Unauthorized
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  403:
+//	    description: Forbidden
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  500:
+//	    description: Internal Server Error
+//	    schema:
+//	        $ref: "#/definitions/Error"
+func (a *MessageAPI) GetMessageHistory(ctx *gin.Context) {
+	listMessages(ctx, a.DB.GetDeletedMessagesByUserSince)
+}
+
+// RestoreMessage returns a deleted message to its original application.
+// swagger:operation POST /message/history/{id}/restore message restoreMessage
+//
+// Restore a message from history without sending another notification.
+//
+//	---
+//	produces: [application/json]
+//	security: [clientTokenAuthorizationHeader: [], clientTokenHeader: [], clientTokenQuery: [], basicAuth: []]
+//	parameters:
+//	- name: id
+//	  in: path
+//	  description: the message id
+//	  required: true
+//	  type: integer
+//	  format: int64
+//	responses:
+//	  200:
+//	    description: Ok
+//	  400:
+//	    description: Bad Request
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  401:
+//	    description: Unauthorized
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  403:
+//	    description: Forbidden
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  404:
+//	    description: Not Found
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  500:
+//	    description: Internal Server Error
+//	    schema:
+//	        $ref: "#/definitions/Error"
+func (a *MessageAPI) RestoreMessage(ctx *gin.Context) {
+	changeHistory(ctx, a.DB.RestoreMessage)
+}
+
+// PurgeMessage permanently removes a message from history.
+// swagger:operation DELETE /message/history/{id} message purgeMessage
+//
+// Permanently delete a message from history. Active messages cannot be removed this way.
+//
+//	---
+//	produces: [application/json]
+//	security: [clientTokenAuthorizationHeader: [], clientTokenHeader: [], clientTokenQuery: [], basicAuth: []]
+//	parameters:
+//	- name: id
+//	  in: path
+//	  description: the message id
+//	  required: true
+//	  type: integer
+//	  format: int64
+//	responses:
+//	  200:
+//	    description: Ok
+//	  400:
+//	    description: Bad Request
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  401:
+//	    description: Unauthorized
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  403:
+//	    description: Forbidden
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  404:
+//	    description: Not Found
+//	    schema:
+//	        $ref: "#/definitions/Error"
+//	  500:
+//	    description: Internal Server Error
+//	    schema:
+//	        $ref: "#/definitions/Error"
+func (a *MessageAPI) PurgeMessage(ctx *gin.Context) {
+	changeHistory(ctx, a.DB.PurgeMessage)
+}
+
+func changeHistory(ctx *gin.Context, change func(userID, id uint) (bool, error)) {
+	withID(ctx, "id", func(id uint) {
+		changed, err := change(auth.GetUserID(ctx), id)
+		if successOrAbort(ctx, 500, err) && !changed {
+			ctx.AbortWithError(404, errors.New("message does not exist"))
+		}
 	})
 }
 
@@ -125,7 +274,7 @@ func withPaging(ctx *gin.Context, f func(pagingParams *pagingParams)) {
 // GetMessagesWithApplication returns all messages from a specific application.
 // swagger:operation GET /application/{id}/message message getAppMessages
 //
-// Return all messages from a specific application.
+// Return active messages from a specific application.
 //
 //	---
 //	produces: [application/json]
@@ -194,10 +343,10 @@ func (a *MessageAPI) GetMessagesWithApplication(ctx *gin.Context) {
 	})
 }
 
-// DeleteMessages delete all messages from a user.
+// DeleteMessages moves the user's active messages to history.
 // swagger:operation DELETE /message message deleteMessages
 //
-// Delete all messages.
+// Move all active messages to history until restored, permanently deleted or pruned.
 //
 //	---
 //	produces: [application/json]
@@ -218,10 +367,10 @@ func (a *MessageAPI) DeleteMessages(ctx *gin.Context) {
 	successOrAbort(ctx, 500, a.DB.DeleteMessagesByUser(userID))
 }
 
-// DeleteMessageWithApplication deletes all messages from a specific application.
+// DeleteMessageWithApplication moves an application's active messages to history.
 // swagger:operation DELETE /application/{id}/message message deleteAppMessages
 //
-// Delete all messages from a specific application.
+// Move all active messages from a specific application to history.
 //
 //	---
 //	produces: [application/json]
@@ -266,10 +415,10 @@ func (a *MessageAPI) DeleteMessageWithApplication(ctx *gin.Context) {
 	})
 }
 
-// DeleteMessage deletes a message with an id.
+// DeleteMessage moves one message to history.
 // swagger:operation DELETE /message/{id} message deleteMessage
 //
-// Deletes a message with an id.
+// Move a message to history. Repeating the request does not extend retention.
 //
 //	---
 //	produces: [application/json]
@@ -434,6 +583,9 @@ func toExternalMessage(msg *model.Message) *model.MessageExternal {
 		Title:         msg.Title,
 		Priority:      &msg.Priority,
 		Date:          msg.Date,
+	}
+	if msg.DeletedAt.Valid {
+		res.DeletedAt = &msg.DeletedAt.Time
 	}
 	if len(msg.Extras) != 0 {
 		res.Extras = make(map[string]any)

@@ -66,9 +66,14 @@ func (d *GormDatabase) GetUsers() ([]*model.User, error) {
 
 // DeleteUserByID deletes a user by its id.
 func (d *GormDatabase) DeleteUserByID(id uint) error {
-	apps, _ := d.GetApplicationsByUser(id)
+	apps, err := d.GetApplicationsByUser(id)
+	if err != nil {
+		return err
+	}
 	for _, app := range apps {
-		d.DeleteApplicationByID(app.ID)
+		if err := d.DeleteApplicationByID(app.ID); err != nil {
+			return err
+		}
 	}
 	clients, _ := d.GetClientsByUser(id)
 	for _, client := range clients {

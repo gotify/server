@@ -2,6 +2,8 @@ package model
 
 import (
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // Message holds information about a message.
@@ -13,6 +15,7 @@ type Message struct {
 	Priority      int
 	Extras        []byte
 	Date          time.Time
+	DeletedAt     gorm.DeletedAt `gorm:"index"`
 }
 
 // MessageExternal Model
@@ -63,6 +66,10 @@ type MessageExternal struct {
 	// required: true
 	// example: 2018-02-27T19:36:10.5045044+01:00
 	Date time.Time `json:"date"`
+	// The deletion time, present only in message history.
+	//
+	// read only: true
+	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 }
 
 // CreateMessage Model

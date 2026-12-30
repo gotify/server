@@ -8,12 +8,16 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/gotify/server/v3/api/stream"
 	"github.com/gotify/server/v3/config"
 	"github.com/gotify/server/v3/mode"
 	"github.com/gotify/server/v3/model"
 	"github.com/gotify/server/v3/test/testdb"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -466,4 +470,107 @@ func doRequestAndExpect(t *testing.T, req *http.Request, code int, json string) 
 
 	assert.Equal(t, code, res.StatusCode)
 	assert.JSONEq(t, json, buf.String())
+}
+
+func (s *IntegrationSuite) TestMessageHistory() {
+	s.db.User(2).ClientWithToken(1, "Cowner").AppWithToken(1, "Aapp").Message(1).Message(2).Message(3)
+	s.db.User(3).ClientWithToken(2, "Cother").App(2).Message(4)
+	request := func(method, path, token string, status int) string {
+		req := s.newRequest(method, path, "")
+		if token == "admin" {
+			req.SetBasicAuth("admin", "pw")
+		} else if token != "" {
+			req.Header.Set("X-Gotify-Key", token)
+		}
+		res, err := client.Do(req)
+		s.Require().NoError(err)
+		defer res.Body.Close()
+		var body bytes.Buffer
+		_, err = body.ReadFrom(res.Body)
+		s.Require().NoError(err)
+		s.Require().Equal(status, res.StatusCode, "%s %s: %s", method, path, body.String())
+		return body.String()
+	}
+
+	const history = "message/history"
+	request("DELETE", "message/1", "Cowner", 200)
+	request("DELETE", "message/1", "Cowner", 404)
+	request("DELETE", "message/2", "Cowner", 200)
+	request("DELETE", "message/4", "Cother", 200)
+	getPage := func(path, token string) model.PagedMessages {
+		var page model.PagedMessages
+		body := request("GET", path, token, 200)
+		s.Require().NoError(json.Unmarshal([]byte(body), &page))
+		return page
+	}
+	first := getPage(history+"?limit=1", "Cowner")
+	s.Require().Len(first.Messages, 1)
+	s.Equal(uint(2), first.Messages[0].ID)
+	s.Equal(&testdb.Now, first.Messages[0].DeletedAt)
+	s.Equal("/message/history?limit=1&since=2", first.Paging.Next)
+	next := getPage(strings.TrimPrefix(first.Paging.Next, "/"), "Cowner")
+	s.Require().Len(next.Messages, 1)
+	s.Equal(uint(1), next.Messages[0].ID)
+	s.Empty(next.Paging.Next)
+	s.Empty(getPage(history, "admin").Messages)
+	request("GET", history+"?limit=201", "Cowner", 400)
+	request("GET", history+"?since=-1", "Cowner", 400)
+	request("POST", history+"/bad/restore", "Cowner", 400)
+	request("DELETE", history+"/bad", "Cowner", 400)
+	for _, token := range []string{"", "Aapp"} {
+		request("GET", history, token, 401)
+		request("POST", history+"/1/restore", token, 401)
+		request("DELETE", history+"/1", token, 401)
+	}
+	for _, id := range []string{"3", "4", "99"} {
+		request("POST", history+"/"+id+"/restore", "Cowner", 404)
+		request("DELETE", history+"/"+id, "Cowner", 404)
+	}
+	request("POST", history+"/1/restore", "Cowner", 200)
+	request("POST", history+"/1/restore", "Cowner", 404)
+	request("DELETE", history+"/1", "Cowner", 404)
+	request("DELETE", history+"/2", "Cowner", 200)
+	request("DELETE", history+"/2", "Cowner", 404)
+	s.NotContains(request("GET", "message", "Cowner", 200), "deletedAt")
+	s.Contains(request("GET", history, "Cowner", 200), `"messages":[]`)
+	other := getPage(history, "Cother")
+	s.Require().Len(other.Messages, 1)
+	s.Equal(uint(4), other.Messages[0].ID)
+	s.db.AssertMessageExist(1)
+	s.db.AssertMessageExist(3)
+	var count int64
+	s.Require().NoError(s.db.DB.Unscoped().Model(&model.Message{}).Where("id = ?", 2).Count(&count).Error)
+	s.Zero(count)
+}
+
+func TestMessagePruning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := testdb.NewDB(t)
+		defer db.Close()
+		db.User(1).App(1).Message(1).Message(2).Message(3)
+		cutoff := time.Now().UTC().Add(-24 * time.Hour)
+		for id, age := range []time.Duration{0, time.Minute, 12 * time.Minute} {
+			require.NoError(t, db.DB.Model(&model.Message{}).Where("id = ?", id+1).Update("deleted_at", cutoff.Add(age)).Error)
+		}
+		check := func(want int64) {
+			synctest.Wait()
+			var count int64
+			require.NoError(t, db.DB.Unscoped().Model(&model.Message{}).Count(&count).Error)
+			assert.Equal(t, want, count)
+		}
+		handler := stream.New(time.Second, time.Second, nil)
+		defer handler.Close()
+		stop := startMaintenance(db.GormDatabase, handler, 1)
+		defer stop()
+		check(2)
+		require.NoError(t, db.DB.Exec("CREATE TRIGGER fail_prune BEFORE DELETE ON messages BEGIN SELECT RAISE(FAIL, 'retry'); END").Error)
+		time.Sleep(5 * time.Minute)
+		check(2)
+		require.NoError(t, db.DB.Exec("DROP TRIGGER fail_prune").Error)
+		time.Sleep(5 * time.Minute)
+		check(1)
+		stop()
+		time.Sleep(5 * time.Minute)
+		check(1)
+	})
 }

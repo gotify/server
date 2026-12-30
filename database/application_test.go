@@ -78,7 +78,11 @@ func (s *DatabaseSuite) TestDeleteAppDeletesMessages() {
 	assert.NoError(s.T(), s.db.CreateMessage(&model.Message{ID: 14, ApplicationID: 55}))
 	assert.NoError(s.T(), s.db.CreateMessage(&model.Message{ID: 15, ApplicationID: 55}))
 
+	require.NoError(s.T(), s.db.DeleteMessageByID(14))
 	assert.NoError(s.T(), s.db.DeleteApplicationByID(55))
+	var remaining int64
+	require.NoError(s.T(), s.db.DB.Unscoped().Model(&model.Message{}).Where("application_id = ?", 55).Count(&remaining).Error)
+	assert.Zero(s.T(), remaining)
 
 	if msg, err := s.db.GetMessageByID(12); assert.NoError(s.T(), err) {
 		assert.Nil(s.T(), msg)

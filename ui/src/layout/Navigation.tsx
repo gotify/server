@@ -92,6 +92,11 @@ const Navigation = observer(({loggedIn, navOpen, setNavOpen}: IProps) => {
                     <ListItemText primary="All Messages" />
                 </ListItemButton>
             </Link>
+            <Link className={classes.link} to="/history" onClick={() => setNavOpen(false)}>
+                <ListItemButton disabled={!loggedIn}>
+                    <ListItemText primary="History" />
+                </ListItemButton>
+            </Link>
             <Divider />
             <div>{loggedIn ? userApps : placeholderItems}</div>
             <Divider />

@@ -42,6 +42,7 @@ export interface IMessage {
     title: string;
     priority: number;
     date: string;
+    deletedAt?: string;
     image?: string;
     extras?: IMessageExtras;
 }
