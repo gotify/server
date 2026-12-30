@@ -5,6 +5,7 @@ import {useParams} from 'react-router';
 import DefaultPage from '../common/DefaultPage';
 import Button from '@mui/material/Button';
 import Message from './Message';
+import {AllMessages, MessageHistory} from './MessagesStore';
 import {observer} from 'mobx-react-lite';
 import {IMessage} from '../types';
 import ConfirmDialog from '../common/ConfirmDialog';
@@ -16,20 +17,21 @@ import {enqueueSnackbar} from 'notistack';
 
 const UndoAutoHideMs = 5000;
 
-const Messages = observer(() => {
+const Messages = observer(({history = false}: {history?: boolean}) => {
     const {id} = useParams<{id: string}>();
-    const appId = id == null ? -1 : parseInt(id as string, 10);
+    const appId = history ? MessageHistory : id == null ? AllMessages : parseInt(id, 10);
 
+    const [purge, setPurge] = React.useState<IMessage>();
     const [deleteAll, setDeleteAll] = React.useState(false);
     const [pushMessageOpen, setPushMessageOpen] = React.useState(false);
     const [isLoadingMore, setLoadingMore] = React.useState(false);
     const {messagesStore, appStore} = useStores();
     const messages = messagesStore.get(appId);
     const hasMore = messagesStore.canLoadMore(appId);
-    const name = appStore.getName(appId);
+    const name = history ? 'History' : appStore.getName(appId);
     const hasMessages = messages.length !== 0;
     const expandedState = React.useRef<Record<number, boolean>>({});
-    const app = appId === -1 ? undefined : appStore.getByIDOrUndefined(appId);
+    const app = appId < 0 ? undefined : appStore.getByIDOrUndefined(appId);
 
     const deleteMessage = (message: IMessage) => {
         const key = enqueueSnackbar({
@@ -51,16 +53,31 @@ const Messages = observer(() => {
         messagesStore.addPendingDelete({message, key});
     };
 
+    const loaded = messagesStore.loaded(appId);
     React.useEffect(() => {
-        if (!messagesStore.loaded(appId)) {
+        if (!loaded) {
             messagesStore.loadMore(appId);
         }
-    }, [appId]);
+    }, [appId, loaded, messagesStore]);
+
+    React.useEffect(
+        () => (history ? messagesStore.clearHistory : undefined),
+        [history, messagesStore]
+    );
 
     const renderMessage = (_index: number, message: IMessage) => (
         <Message
             key={message.id}
-            fDelete={() => deleteMessage(message)}
+            fDelete={history ? undefined : () => deleteMessage(message)}
+            history={
+                history
+                    ? {
+                          deletedAt: message.deletedAt,
+                          restore: () => messagesStore.changeHistory(message, 'restore'),
+                          purge: () => setPurge(message),
+                      }
+                    : undefined
+            }
             onExpand={(expanded) => (expandedState.current[message.id] = expanded)}
             title={message.title}
             date={message.date}
@@ -131,28 +148,46 @@ const Messages = observer(() => {
                         id="refresh-all"
                         variant="contained"
                         color="primary"
-                        onClick={() => messagesStore.refreshByApp(appId)}
+                        onClick={() =>
+                            history
+                                ? messagesStore.refreshHistory()
+                                : messagesStore.refreshByApp(appId)
+                        }
                         style={{marginRight: 5}}>
                         Refresh
                     </Button>
-                    <Button
-                        id="delete-all"
-                        variant="contained"
-                        disabled={!hasMessages}
-                        color="primary"
-                        onClick={() => {
-                            setDeleteAll(true);
-                        }}>
-                        Delete All
-                    </Button>
+                    {!history && (
+                        <Button
+                            id="delete-all"
+                            variant="contained"
+                            disabled={!hasMessages}
+                            color="primary"
+                            onClick={() => {
+                                setDeleteAll(true);
+                            }}>
+                            Delete All
+                        </Button>
+                    )}
                 </div>
             }>
-            {!messagesStore.loaded(appId) ? <LoadingSpinner /> : renderMessages()}
+            {history &&
+                label(
+                    'Deleted messages are removed automatically after the server’s retention period.'
+                )}
+            {!loaded ? <LoadingSpinner /> : renderMessages()}
 
-            {deleteAll && (
+            {purge && history && (
+                <ConfirmDialog
+                    title="Delete permanently?"
+                    text={`“${purge.title}” will be removed from History. This cannot be undone.`}
+                    fClose={() => setPurge(undefined)}
+                    fOnSubmit={() => messagesStore.changeHistory(purge, 'purge')}
+                />
+            )}
+            {deleteAll && !history && (
                 <ConfirmDialog
                     title="Confirm Delete"
-                    text={'Delete all messages?'}
+                    text="Move all messages to History?"
                     fClose={() => setDeleteAll(false)}
                     fOnSubmit={() => messagesStore.removeByApp(appId)}
                 />

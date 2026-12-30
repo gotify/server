@@ -6,6 +6,7 @@ import (
 	"github.com/gotify/server/v3/model"
 	"github.com/gotify/server/v3/test"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -70,5 +71,29 @@ func (s *MigrationSuite) TestMigration() {
 	}
 	if app, err := db.GetApplicationByToken("A1234"); assert.NoError(s.T(), err) {
 		assert.Equal(s.T(), "test application", app.Name)
+	}
+}
+
+func (s *MigrationSuite) TestMessageHistoryUpgrade() {
+	t := s.T()
+	path := s.tmpDir.Path("test_obsolete.db")
+	old, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, old.Exec("CREATE TABLE messages (id integer PRIMARY KEY AUTOINCREMENT, application_id integer, message text, title text, priority integer, extras blob, date datetime)").Error)
+	require.NoError(t, old.Exec("INSERT INTO messages (id, message) VALUES (42, 'existing')").Error)
+	sqlDB, err := old.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	for range 2 {
+		db, err := New("sqlite3", path, "admin", "admin", 6, true, fixedNow)
+		require.NoError(t, err)
+		msg, err := db.GetMessageByID(42)
+		require.NoError(t, err)
+		require.NotNil(t, msg)
+		assert.Equal(t, "existing", msg.Message)
+		assert.True(t, db.DB.Migrator().HasColumn(&model.Message{}, "deleted_at"))
+		assert.True(t, db.DB.Migrator().HasIndex(&model.Message{}, "idx_messages_deleted_at"))
+		db.Close()
 	}
 }

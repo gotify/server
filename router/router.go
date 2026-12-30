@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -74,23 +75,6 @@ func Create(db *database.GormDatabase, vInfo *model.VersionInfo, conf *config.Co
 	streamHandler := stream.New(
 		time.Duration(conf.Server.Stream.PingPeriodSeconds)*time.Second, 15*time.Second, conf.Server.Stream.AllowedOrigins,
 	)
-	go func() {
-		ticker := time.NewTicker(5 * time.Minute)
-		for range ticker.C {
-			connectedTokens := streamHandler.CollectConnectedClientTokens()
-			now := time.Now()
-			if err := db.UpdateClientTokensLastUsedAndExpiresAt(connectedTokens, &now); err != nil {
-				log.Error().Err(err).Msg("Error updating last used")
-			}
-			if expired, err := db.CleanupExpiredClients(now); err == nil {
-				for _, c := range expired {
-					streamHandler.NotifyDeletedClient(c.UserID, c.Token)
-				}
-			} else {
-				log.Error().Err(err).Msg("Error cleaning up expired clients")
-			}
-		}
-	}()
 	authentication := auth.Auth{
 		DB:               db,
 		SecureCookie:     conf.Server.SecureCookie,
@@ -245,6 +229,9 @@ func Create(db *database.GormDatabase, vInfo *model.VersionInfo, conf *config.Co
 			message.GET("", messageHandler.GetMessages)
 			message.DELETE("", messageHandler.DeleteMessages)
 			message.DELETE("/:id", messageHandler.DeleteMessage)
+			message.GET("/history", messageHandler.GetMessageHistory)
+			message.POST("/history/:id/restore", messageHandler.RestoreMessage)
+			message.DELETE("/history/:id", messageHandler.PurgeMessage)
 		}
 
 		clientAuth.GET("/stream", streamHandler.Handle)
@@ -270,7 +257,60 @@ func Create(db *database.GormDatabase, vInfo *model.VersionInfo, conf *config.Co
 		authAdmin.GET("/:id", userHandler.GetUserByID)
 		authAdmin.POST("/:id", userHandler.UpdateUserByID)
 	}
-	return g, streamHandler.Close
+	stopMaintenance := startMaintenance(db, streamHandler, conf.MessageRetentionDays)
+	return g, func() {
+		stopMaintenance()
+		streamHandler.Close()
+	}
+}
+
+func startMaintenance(db *database.GormDatabase, streamHandler *stream.API, retentionDays int) func() {
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runMaintenance(db, streamHandler, retentionDays, stop)
+	}()
+	return sync.OnceFunc(func() {
+		close(stop)
+		<-done
+	})
+}
+
+func runMaintenance(db *database.GormDatabase, streamHandler *stream.API, retentionDays int, stop <-chan struct{}) {
+	prune := func(now time.Time) {
+		if retentionDays <= 0 {
+			return
+		}
+		cutoff := now.Add(-time.Duration(retentionDays) * 24 * time.Hour)
+		if err := db.PruneMessages(cutoff); err != nil {
+			log.Error().Err(err).Msg("Error pruning deleted messages")
+		}
+	}
+
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	prune(time.Now())
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			connectedTokens := streamHandler.CollectConnectedClientTokens()
+			now := time.Now()
+			if err := db.UpdateClientTokensLastUsedAndExpiresAt(connectedTokens, &now); err != nil {
+				log.Error().Err(err).Msg("Error updating last used")
+			}
+			if expired, err := db.CleanupExpiredClients(now); err == nil {
+				for _, c := range expired {
+					streamHandler.NotifyDeletedClient(c.UserID, c.Token)
+				}
+			} else {
+				log.Error().Err(err).Msg("Error cleaning up expired clients")
+			}
+			prune(now)
+		}
+	}
 }
 
 var tokenRegexp = regexp.MustCompile("token=[^&]+")

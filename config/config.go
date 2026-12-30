@@ -1,8 +1,10 @@
 package config
 
 import (
+	"math"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog"
 )
@@ -82,18 +84,19 @@ type OIDC struct {
 }
 
 type Configuration struct {
-	LogLevel          LogLevel
-	Server            Server
-	Database          Database
-	DefaultUser       DefaultUser
-	PassStrength      int
-	UploadedImagesDir string
-	PluginsDir        string
-	Registration      bool
-	LocalAuthEnabled  bool
-	OIDC              OIDC
-	MCP               MCP
-	NoColor           string
+	LogLevel             LogLevel
+	Server               Server
+	Database             Database
+	MessageRetentionDays int
+	DefaultUser          DefaultUser
+	PassStrength         int
+	UploadedImagesDir    string
+	PluginsDir           string
+	Registration         bool
+	LocalAuthEnabled     bool
+	OIDC                 OIDC
+	MCP                  MCP
+	NoColor              string
 }
 
 // Get returns the configuration extracted from env variables.
@@ -122,10 +125,11 @@ func Get() (*Configuration, []FutureLog) {
 			Name: "admin",
 			Pass: "admin",
 		},
-		PassStrength:      10,
-		UploadedImagesDir: "data/images",
-		PluginsDir:        "data/plugins",
-		LocalAuthEnabled:  true,
+		MessageRetentionDays: 30,
+		PassStrength:         10,
+		UploadedImagesDir:    "data/images",
+		PluginsDir:           "data/plugins",
+		LocalAuthEnabled:     true,
 		OIDC: OIDC{
 			UsernameClaim: "preferred_username",
 			AutoRegister:  true,
@@ -180,6 +184,10 @@ func Get() (*Configuration, []FutureLog) {
 
 	add(parseString(&c.Database.Dialect, EnvDatabaseDialect))
 	add(parseString(&c.Database.Connection, EnvDatabaseConnection))
+	add(parseInt(&c.MessageRetentionDays, EnvMessageRetentionDays))
+	if c.MessageRetentionDays < 1 || c.MessageRetentionDays > int(math.MaxInt64/(24*time.Hour)) {
+		logs = append(logs, futureFatal(EnvMessageRetentionDays+" must be between 1 and 106751 days"))
+	}
 
 	add(parseString(&c.DefaultUser.Name, EnvDefaultUserName))
 	add(parseString(&c.DefaultUser.Pass, EnvDefaultUserPass))

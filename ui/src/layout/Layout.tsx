@@ -126,6 +126,10 @@ const Layout = observer(() => {
                                         <Route path="/login" element={<Login />} />
                                         <Route path="/" element={authed(<Messages />)} />
                                         <Route
+                                            path="/history"
+                                            element={authed(<Messages history />)}
+                                        />
+                                        <Route
                                             path="/messages/:id"
                                             element={authed(<Messages />)}
                                         />

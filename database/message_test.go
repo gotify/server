@@ -240,3 +240,101 @@ func assertEquals(t *testing.T, left, right *model.Message) {
 	left.Date = right.Date
 	assert.Equal(t, left, right)
 }
+
+func (s *DatabaseSuite) TestMessageSoftDelete() {
+	t := s.T()
+	db := s.db
+	require.NoError(t, db.CreateApplication(&model.Application{ID: 1, UserID: 1, Token: "one"}))
+	require.NoError(t, db.CreateApplication(&model.Application{ID: 2, UserID: 1, Token: "two"}))
+	require.NoError(t, db.CreateApplication(&model.Application{ID: 3, UserID: 2, Token: "three"}))
+	for i, app := range []uint{1, 1, 2, 3} {
+		require.NoError(t, db.CreateMessage(&model.Message{ID: uint(i + 1), ApplicationID: app}))
+	}
+
+	require.NoError(t, db.DeleteMessageByID(1))
+	msg, err := db.GetMessageByID(1)
+	require.NoError(t, err)
+	assert.Nil(t, msg)
+	var retained model.Message
+	require.NoError(t, db.DB.Unscoped().First(&retained, 1).Error, "deletion must retain the row")
+
+	appMessages, err := db.GetMessagesByApplicationSince(1, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, appMessages, 1)
+	assert.Equal(t, uint(2), appMessages[0].ID)
+	require.NoError(t, db.DeleteMessagesByApplication(1))
+	messages, err := db.GetMessagesByUserSince(1, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	assert.Equal(t, uint(3), messages[0].ID)
+	require.NoError(t, db.DeleteMessagesByUser(1))
+	var count int64
+	require.NoError(t, db.DB.Unscoped().Model(&model.Message{}).Where("deleted_at IS NOT NULL").Count(&count).Error)
+	assert.Equal(t, int64(3), count)
+	msg, err = db.GetMessageByID(4)
+	require.NoError(t, err)
+	assert.NotNil(t, msg)
+}
+
+func (s *DatabaseSuite) TestHistoryRetention() {
+	t := s.T()
+	db := s.db
+	clock := fixedNow()
+	db.DB.NowFunc = func() time.Time { return clock }
+	require.NoError(t, db.CreateApplication(&model.Application{ID: 1, UserID: 1, Token: "one"}))
+	for id := uint(1); id <= 5; id++ {
+		require.NoError(t, db.CreateMessage(&model.Message{ID: id, ApplicationID: 1, Date: clock.AddDate(-1, 0, 0)}))
+	}
+	require.NoError(t, db.DeleteMessageByID(1))
+	clock = clock.Add(time.Second)
+	cutoff := clock
+	require.NoError(t, db.DeleteMessageByID(2))
+	require.NoError(t, db.DeleteMessageByID(3))
+	require.NoError(t, db.DeleteMessageByID(4))
+	clock = clock.Add(time.Second)
+	require.NoError(t, db.DeleteMessagesByUser(1))
+	ok, err := db.RestoreMessage(1, 3)
+	require.NoError(t, err)
+	require.True(t, ok)
+	ok, err = db.RestoreMessage(1, 4)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, db.DeleteMessageByID(4))
+
+	for range 2 {
+		require.NoError(t, db.PruneMessages(cutoff))
+	}
+	var retained []uint
+	require.NoError(t, db.DB.Unscoped().Model(&model.Message{}).Order("id").Pluck("id", &retained).Error)
+	assert.Equal(t, []uint{3, 4, 5}, retained)
+	ok, err = db.RestoreMessage(1, 2)
+	require.NoError(t, err)
+	assert.False(t, ok)
+	active, err := db.GetMessagesByUser(1)
+	require.NoError(t, err)
+	require.Len(t, active, 1)
+	assert.Equal(t, uint(3), active[0].ID)
+}
+
+func (s *DatabaseSuite) TestRestoreRacingPrune() {
+	t := s.T()
+	db := s.db
+	require.NoError(t, db.CreateApplication(&model.Application{ID: 1, UserID: 1, Token: "one"}))
+	require.NoError(t, db.CreateMessage(&model.Message{ID: 1, ApplicationID: 1}))
+	require.NoError(t, db.DeleteMessageByID(1))
+	pruned := make(chan error, 1)
+	go func() { pruned <- db.PruneMessages(fixedNow()) }()
+	restored, err := db.RestoreMessage(1, 1)
+	require.NoError(t, <-pruned)
+	require.NoError(t, err)
+	var count int64
+	require.NoError(t, db.DB.Unscoped().Model(&model.Message{}).Count(&count).Error)
+	if restored {
+		assert.Equal(t, int64(1), count)
+		active, err := db.GetMessageByID(1)
+		require.NoError(t, err)
+		assert.NotNil(t, active)
+	} else {
+		assert.Zero(t, count)
+	}
+}

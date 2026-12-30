@@ -117,7 +117,12 @@ interface IProps {
     content: string;
     priority: number;
     appName: string;
-    fDelete: VoidFunction;
+    fDelete?: VoidFunction;
+    history?: {
+        deletedAt?: string;
+        restore: VoidFunction;
+        purge: VoidFunction;
+    };
     extras?: IMessageExtras;
     expanded: boolean;
     onExpand: (expand: boolean) => void;
@@ -135,6 +140,7 @@ const priorityColor = (priority: number) => {
 
 const Message = ({
     fDelete,
+    history,
     title,
     date,
     image,
@@ -231,7 +237,40 @@ const Message = ({
                         {expanded ? 'Read Less' : 'Read More'}
                     </Button>
                 )}
-                <MessageActions extras={extras} />
+                {history ? (
+                    <div
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'flex-end',
+                            flexWrap: 'wrap',
+                            width: '100%',
+                            gap: 8,
+                            marginTop: 12,
+                        }}>
+                        <Typography
+                            variant="caption"
+                            sx={{flexGrow: 1, flexBasis: {xs: '100%', sm: 'auto'}}}>
+                            {history.deletedAt && (
+                                <>
+                                    Deleted{' '}
+                                    <TimeAgo
+                                        date={history.deletedAt}
+                                        formatter={TimeAgoFormatter.long}
+                                    />
+                                </>
+                            )}
+                        </Typography>
+                        <Button className="restore" onClick={history.restore}>
+                            Restore
+                        </Button>
+                        <Button className="purge" color="error" onClick={history.purge}>
+                            Delete permanently
+                        </Button>
+                    </div>
+                ) : (
+                    <MessageActions extras={extras} />
+                )}
             </Container>
         </div>
     );
@@ -270,13 +309,15 @@ const HeaderWide = ({
             <Typography variant="body1" className={classes.date}>
                 <TimeAgo date={date} formatter={TimeAgoFormatter.narrow} />
             </Typography>
-            <IconButton
-                onClick={fDelete}
-                style={{padding: 14}}
-                className={`${classes.trash} delete`}
-                size="large">
-                <Delete />
-            </IconButton>
+            {fDelete && (
+                <IconButton
+                    onClick={fDelete}
+                    style={{padding: 14}}
+                    className={`${classes.trash} delete`}
+                    size="large">
+                    <Delete />
+                </IconButton>
+            )}
         </div>
     );
 };
@@ -303,13 +344,15 @@ const HeaderSmall = ({
                 </Typography>
             </div>
             <div style={{display: 'flex', alignItems: 'end', flexDirection: 'column'}}>
-                <IconButton
-                    onClick={fDelete}
-                    style={{padding: 14}}
-                    className={`${classes.trash} delete`}
-                    size="large">
-                    <Delete />
-                </IconButton>
+                {fDelete && (
+                    <IconButton
+                        onClick={fDelete}
+                        style={{padding: 14}}
+                        className={`${classes.trash} delete`}
+                        size="large">
+                        <Delete />
+                    </IconButton>
+                )}
                 <div style={{width: 30, height: 30}}>
                     {image != null ? (
                         <img

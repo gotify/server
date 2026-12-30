@@ -657,3 +657,22 @@ func (s *MessageSuite) withURL(scheme, host, path, query string) {
 func intPtr(x int) *int {
 	return &x
 }
+
+func (s *MessageSuite) TestRestoreOriginalMessageWithoutNotification() {
+	s.db.User(5).App(2)
+	original := &model.Message{
+		ID: 42, ApplicationID: 2, Date: testdb.Now, Priority: 7,
+		Title: "Backup", Message: "finished", Extras: []byte(`{"test::value":1}`),
+	}
+	s.Require().NoError(s.db.CreateMessage(original))
+	s.Require().NoError(s.db.DeleteMessageByID(42))
+	test.WithUser(s.ctx, 5)
+	s.ctx.Params = gin.Params{{Key: "id", Value: "42"}}
+	s.a.RestoreMessage(s.ctx)
+
+	s.Equal(200, s.recorder.Code)
+	s.Nil(s.notifiedMessage)
+	restored, err := s.db.GetMessageByID(42)
+	s.Require().NoError(err)
+	s.Equal(original, restored)
+}

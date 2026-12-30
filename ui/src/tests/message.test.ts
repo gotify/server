@@ -320,3 +320,65 @@ describe('Messages', () => {
     });
     it('does logout', async () => await auth.logout(page));
 });
+
+it('recovers deleted messages from History and permanently removes them', async () => {
+    await auth.login(page);
+    await page.waitForSelector(naviId);
+    expect(await count(page, naviId + ' a[href="#/history"]')).toBeGreaterThan(0);
+    const {data: app} = await axios.post<IApplication>(
+        gotify.url + '/application',
+        {name: 'Archive test'},
+        axiosAuth
+    );
+    const title = 'History lifecycle';
+    const waitForRemoval = () =>
+        page.waitForFunction(
+            (text) =>
+                !Array.from(document.querySelectorAll('.message .title')).some(
+                    (item) => item.textContent === text
+                ),
+            {},
+            title
+        );
+    await axios.post(
+        gotify.url + '/message',
+        {title, message: 'Recover me', appid: app.id},
+        axiosAuth
+    );
+    await page.reload();
+    await clickByText(page, 'a', app.name);
+    await waitForExists(page, '.message .title', title);
+    await page.click('.message .delete');
+    await clickByText(page, 'button', 'Undo');
+    await waitForExists(page, '.message .title', title);
+
+    await page.click('.message .delete');
+    await clickByText(page, 'a', 'History');
+    await waitForExists(page, '.message .title', title);
+    expect(await count(page, '#delete-all, #push-message')).toBe(0);
+    await page.reload();
+    await waitForExists(page, '.message .title', title);
+    await page.click('.message .restore');
+    await waitForRemoval();
+    await clickByText(page, 'a', 'All Messages');
+    await waitForExists(page, '.message .title', title);
+    await clickByText(page, 'a', app.name);
+    await waitForExists(page, '.message .title', title);
+    await page.click('#delete-all');
+    await page.waitForSelector(selector.$confirmDialog.selector());
+    await page.click(selector.$confirmDialog.button('.confirm'));
+    await page.waitForSelector('#delete-all:disabled');
+    await clickByText(page, 'a', 'History');
+    await waitForExists(page, '.message .title', title);
+    await page.click('.message .purge');
+    await page.waitForSelector(selector.$confirmDialog.selector());
+    await page.click(selector.$confirmDialog.button('.cancel'));
+    await waitToDisappear(page, selector.$confirmDialog.selector());
+    await waitForExists(page, '.message .title', title);
+    await page.click('.message .purge');
+    await page.waitForSelector(selector.$confirmDialog.selector());
+    await page.click(selector.$confirmDialog.button('.confirm'));
+    await waitForRemoval();
+    const {data} = await axios.get(gotify.url + '/message/history', axiosAuth);
+    expect(data.messages.some((msg: IMessage) => msg.title === title)).toBe(false);
+});

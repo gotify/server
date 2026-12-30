@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gotify/server/v3/mode"
@@ -152,4 +153,32 @@ func TestParseList(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestInvalidMessageRetention(t *testing.T) {
+	for _, value := range []string{"0", "-1", "1.5", "106752", "bogus"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("GOTIFY_MESSAGE_RETENTION_DAYS", value)
+			_, logs := Get()
+			for _, entry := range logs {
+				if entry.Level == zerolog.FatalLevel && strings.Contains(entry.Msg, "GOTIFY_MESSAGE_RETENTION_DAYS") {
+					return
+				}
+			}
+			t.Fatal("expected fatal retention configuration error")
+		})
+	}
+}
+
+func TestMessageRetention(t *testing.T) {
+	conf, _ := Get()
+	assert.Equal(t, 30, conf.MessageRetentionDays)
+	path := filepath.Join(t.TempDir(), "retention")
+	assert.NoError(t, os.WriteFile(path, []byte("14\n"), 0o600))
+	t.Setenv(EnvMessageRetentionDays+"_FILE", path)
+	conf, _ = Get()
+	assert.Equal(t, 14, conf.MessageRetentionDays)
+	t.Setenv(EnvMessageRetentionDays, "7")
+	conf, _ = Get()
+	assert.Equal(t, 7, conf.MessageRetentionDays)
 }
