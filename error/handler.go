@@ -42,7 +42,9 @@ func Handler() gin.HandlerFunc {
 
 func validationErrorToText(e validator.FieldError) string {
 	runes := []rune(e.Field())
-	runes[0] = unicode.ToLower(runes[0])
+	if len(runes) > 0 {
+		runes[0] = unicode.ToLower(runes[0])
+	}
 	fieldName := string(runes)
 	switch e.Tag() {
 	case "required":
